@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Spotify Vibe Analyzer | The Ultimate Music Insight</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div class="glow-container">
+        <div class="glow-ball" id="ball1"></div>
+        <div class="glow-ball" id="ball2"></div>
+        <div class="blob" style="top: 10%; left: 20%; background: var(--primary); width: 400px; height: 400px;"></div>
+        <div class="blob" style="bottom: 10%; right: 20%; background: var(--accent); width: 500px; height: 500px; animation-delay: -10s;"></div>
+        <div class="blob" style="top: 50%; left: 60%; background: #00d1ff; width: 300px; height: 300px; animation-delay: -20s;"></div>
+    </div>
+
+    <div id="holographic-overlay"></div>
+    <div class="scanline"></div>
+    <div class="system-grid"></div>
+    
+    <div id="neural-loader" class="loader-overlay hidden">
+        <div class="loader-content">
+            <div class="loader-spinner"></div>
+            <div class="loader-text">INITIALIZING NEURAL LINK...</div>
+            <div class="loader-subtext" id="loader-status">ACCESSING SPOTIFY CORE</div>
+        </div>
+    </div>
+
+    <div id="neural-preview" class="preview-overlay">
+        <div class="preview-close">&times;</div>
+        <div class="preview-content">
+            <div class="preview-artwork-container">
+                <img id="preview-img" src="" alt="Neural Focus">
+            </div>
+            <div class="preview-info">
+                <h2 id="preview-name">Track Name</h2>
+                <p id="preview-sub">Artist Name</p>
+                <div id="preview-stats" class="preview-stats">
+                    <!-- Stats will be injected here -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+
+    <main class="glass-container">
+        <header>
+            <div class="corner-accents lb"></div>
+            <div class="corner-accents rt"></div>
+            <div class="header-top">
+                <h1 class="logo">SPOT<span>STATS</span></h1>
+                <div class="system-status">
+                    <span class="status-dot"></span>
+                    <span class="status-label">NEURAL LINK ACTIVE</span>
+                </div>
+                <button id="refresh-btn" class="icon-btn hidden" title="Refresh Data">
+                    <svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+                </button>
+            </div>
+            <p class="tagline">Acoustic Intelligence & Emotional Correlation</p>
+        </header>
+
+
+        <section id="login-section" class="content-card">
+            <h2>Discover Your Listening Identity</h2>
+            <p>We analyze your recent Spotify history through 12 neural dimensions to map your current emotional archetype.</p>
+            <a id="login-btn" class="primary-btn" href="/api/v1/login?redirect=true">Connect Spotify</a>
+            <div style="margin-top: 15px; opacity: 0.7; font-size: 0.8rem;">
+                Already have data? <a href="/?token=local" style="color: var(--primary); text-decoration: underline;">Access Neural Archive</a>
+            </div>
+            <div id="debug-log" class="debug-log">Initializing...</div>
+        </section>
+
+        <section id="dashboard-section" class="content-card hidden">
+            <div id="time-machine" class="reveal">
+                <span class="label">Time Machine</span>
+                <div class="time-controls">
+                    <button class="time-btn" data-range="recent">Just Now</button>
+                    <button class="time-btn" data-range="short">Last Month</button>
+                    <button class="time-btn" data-range="medium">6 Months</button>
+                    <button class="time-btn active" data-range="long">All Time</button>
+                </div>
+            </div>
+
+            <div class="vibe-header reveal">
+                <div id="simulation-badge" class="simulation-badge hidden">NEURAL SIMULATION ACTIVE</div>
+                <div>
+                    <h2 id="archetype-name">Analyzing Neural Rhythm...</h2>
+                    <p id="vibe-signature" class="label" style="opacity: 0.8; color: var(--primary);"></p>
+                    <p id="vibe-desc">Deep processing of your auditory patterns in progress.</p>
+                </div>
+                <div id="vibe-drift-container" class="system-status">
+                     <span class="label">Vibe Drift (Trend)</span>
+                     <span id="vibe-drift-value">0%</span>
+                </div>
+            </div>
+            <p class="item-sub" style="margin-bottom: 20px; opacity: 0.6;">Positive drift indicates your recent listening is higher energy/valence than your historical average.</p>
+
+            <div class="stats-grid reveal-stagger">
+                <div class="stat-pill">
+                    <span class="label">Energy</span>
+                    <span class="value" id="energy-percent">0%</span>
+                    <div class="progress-bar"><div class="fill" id="energy-fill"></div></div>
+                </div>
+                <div class="stat-pill">
+                    <span class="label">Valence</span>
+                    <span class="value" id="valence-percent">0%</span>
+                    <div class="progress-bar"><div class="fill" id="valence-fill"></div></div>
+                </div>
+                <div class="stat-pill">
+                    <span class="label">Danceability</span>
+                    <span class="value" id="dance-percent">0%</span>
+                    <div class="progress-bar"><div class="fill" id="dance-fill"></div></div>
+                </div>
+                <div class="stat-pill">
+                    <span class="label">Acousticness</span>
+                    <span class="value" id="acoustic-percent">0%</span>
+                    <div class="progress-bar"><div class="fill" id="acoustic-fill"></div></div>
+                </div>
+                <div class="stat-pill">
+                    <span class="label">Discovery</span>
+                    <span class="value" id="discovery-percent">0%</span>
+                    <div class="progress-bar"><div class="fill" id="discovery-fill"></div></div>
+                </div>
+                <div class="stat-pill">
+                    <span class="label">Speechiness</span>
+                    <span class="value" id="speech-percent">0%</span>
+                    <div class="progress-bar"><div class="fill" id="speech-fill"></div></div>
+                </div>
+                <div class="stat-pill">
+                    <span class="label">Tempo</span>
+                    <div class="value-container">
+                        <span class="value" id="tempo-value">0</span><span class="unit">BPM</span>
+                    </div>
+                </div>
+            </div>
+            
+            <div id="viz-grid">
+                <div class="viz-card reveal">
+                    <span class="label">Neural Fingerprint (Vibe Radar)</span>
+                    <div class="radar-container">
+                        <canvas id="vibe-radar"></canvas>
+                    </div>
+                </div>
+                <div class="viz-card reveal">
+                    <span class="label">Neural Vibe Pulse (Synaptic Flow)</span>
+                    <canvas id="vibe-canvas"></canvas>
+                    <div class="terrain-legend">
+                        <div class="legend-item" title="Network of neural nodes"><span class="dot" style="background: var(--text);"></span> <strong>Nodes:</strong> Neural Traces</div>
+                        <div class="legend-item" title="Agitation based on Energy"><span class="dot" style="background: var(--primary);"></span> <strong>Pulse:</strong> Energy</div>
+                        <div class="legend-item" title="Color shift based on Mood"><span class="dot" style="background: var(--accent);"></span> <strong>Aura:</strong> Positivity</div>
+                        <div class="legend-item" title="Connection density based on Danceability"><span class="dot" style="background: #fff;"></span> <strong>Synapses:</strong> Flow</div>
+                    </div>
+                    
+                    <div id="decoding-the-landscape">
+                        <h3>Decoding the Neural Pulse</h3>
+                        <div class="decoder-grid">
+                            <div class="decoder-item">
+                                <span class="icon">🧠</span>
+                                <div>
+                                    <strong>Neural Agitation</strong>
+                                    <p>Driven by <strong>Energy</strong>High energy causes the network to vibrate and expand violently.</p>
+                                </div>
+                            </div>
+                            <div class="decoder-item">
+                                <span class="icon">🌈</span>
+                                <div>
+                                    <strong>Aura Resonance</strong>
+                                    <p>Driven by <strong>Valence (Mood)</strong>Joyful music creates a warm, golden aura; melancholic tracks shift it to deep violet.</p>
+                                </div>
+                            </div>
+                            <div class="decoder-item">
+                                <span class="icon">⚡</span>
+                                <div>
+                                    <strong>Synaptic Density</strong>
+                                    <p>Driven by <strong>Danceability</strong>Rhythmic tracks create more complex, inter-connected synaptic links between nodes.</p>
+                                </div>
+                            </div>
+                            <div class="decoder-item">
+                                <span class="icon">⏳</span>
+                                <div>
+                                    <strong>Temporal Frequency</strong>
+                                    <p>Driven by <strong>Tempo</strong>The entire network pulses in sync with your average BPM.</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="viz-row">
+                <div class="viz-card reveal">
+                    <span class="label">Chronobiology (Personal Rhythm)</span>
+                    <div class="listening-clock-container">
+                        <canvas id="listening-clock"></canvas>
+                    </div>
+                    <div id="chrono-insight" class="item-sub" style="text-align: center; margin-top: 10px; color: var(--secondary); font-weight: 600;">Analyzing your rhythm...</div>
+                    <p class="item-sub" style="text-align: center; opacity: 0.6;">Your internal energy cycle based on historical listening times.</p>
+                </div>
+                <div id="niche-factor-section" class="viz-card reveal">
+                    <span class="label">Niche Factor (Obscurity Meter)</span>
+                    <div class="niche-meter-container">
+                        <div class="niche-label-large" id="niche-status">Mainstream</div>
+                        <div class="niche-value-display"><span id="niche-value">0</span>%</div>
+                        <div class="meter-track">
+                            <div class="meter-fill" id="niche-fill"></div>
+                        </div>
+                        <div class="meter-labels">
+                            <span>Mainstream</span>
+                            <span>Underground</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="heatmap-tooltip"></div>
+            <div id="analytics-grid" class="viz-grid">
+                <div class="viz-card reveal">
+                    <span class="label">Temporal Heatmap (Historical Density)</span>
+                    <div class="heatmap-container" style="height: 200px; margin-top: 15px;">
+                        <canvas id="historical-heatmap"></canvas>
+                    </div>
+                    <p class="item-sub" style="text-align: center; opacity: 0.6; margin-top: 10px;">Luminous zones indicate higher listening density by hour and weekday.</p>
+                </div>
+                <div class="viz-card reveal">
+                    <span class="label">Neural Flow Transitions</span>
+                    <div id="transitions-list" class="reveal-stagger" style="margin-top: 15px; max-height: 200px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px;">
+                        <!-- Transitions will be injected here -->
+                    </div>
+                    <p class="item-sub" style="text-align: center; opacity: 0.6; margin-top: 10px;">The most frequent track-to-track transitions in your history.</p>
+                </div>
+            </div>
+
+            <div id="evolution-section" class="viz-card reveal" style="grid-column: 1/-1;">
+                <span class="label">Neural Evolution (Yearly Journey)</span>
+                <div id="evolution-container" class="evolution-grid" style="margin-top: 20px;">
+                    <!-- Evolution items will be injected here -->
+                </div>
+                <p class="item-sub" style="text-align: center; opacity: 0.6; margin-top: 15px;">Your top artist and listening volume traces tracked annually.</p>
+            </div>
+
+            <div id="discovery-section" class="viz-card reveal" style="grid-column: 1/-1;">
+                <span class="label">Discovery Flux (Monthly Expansion)</span>
+                <div class="discovery-chart-container" style="height: 180px; margin-top: 20px;">
+                    <canvas id="discovery-chart"></canvas>
+                </div>
+                <p class="item-sub" style="text-align: center; opacity: 0.6; margin-top: 15px;">How many new artists you've integrated into your neural network each month.</p>
+            </div>
+
+            <div id="genre-analysis-section" class="viz-card reveal">
+                <span class="label">Genre Distribution (Neural Root)</span>
+                <div id="genres-list" class="traits-container">
+                    <!-- Genres will be injected here -->
+                </div>
+            </div>
+
+            <div id="llm-insights-section" class="viz-card reveal" style="grid-column: 1/-1; background: linear-gradient(135deg, rgba(129, 140, 248, 0.1), rgba(45, 212, 191, 0.1)); border: 1px solid rgba(129, 140, 248, 0.3);">
+                <div class="card-header">
+                    <span class="label">Neural Cognition (AI Insights)</span>
+                    <div class="ai-status">
+                        <span class="ai-pulse"></span>
+                        <span id="llm-status">READY</span>
+                    </div>
+                </div>
+                <div class="llm-content">
+                    <div class="llm-block">
+                        <h3>Current Session Intent</h3>
+                        <p id="llm-intent" class="typing-text">Awaiting neural trace...</p>
+                        <div id="llm-classification-tag" class="trait-tag hidden"></div>
+                    </div>
+                    <div class="llm-block">
+                        <h3>Neural Journal</h3>
+                        <p id="llm-journal" class="typing-text">Synthesizing listening history...</p>
+                    </div>
+                </div>
+            </div>
+
+            <div id="insights-section" class="viz-card reveal">
+                <span class="label">Listening Insights</span>
+                <ul id="insights-list" class="reveal-stagger">
+                    <!-- Insights will be injected here -->
+                </ul>
+                <div id="traits-container" class="reveal-stagger">
+                    <!-- Traits will be injected here -->
+                </div>
+            </div>
+
+            <div class="data-lists-grid">
+                <div class="list-card viz-card reveal">
+                    <span class="label">Your Top Artists</span>
+                    <div id="top-artists-list" class="item-list reveal-stagger">
+                        <div class="skeleton"></div>
+                        <div class="skeleton"></div>
+                        <div class="skeleton"></div>
+                    </div>
+                </div>
+                <div class="list-card viz-card reveal">
+                    <span class="label">Your Top Tracks</span>
+                    <div id="top-tracks-list" class="item-list reveal-stagger">
+                        <div class="skeleton"></div>
+                        <div class="skeleton"></div>
+                        <div class="skeleton"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="recent-history-section" class="viz-card reveal">
+                <span class="label">Recent Neural Traces (History)</span>
+                <div id="recent-tracks-list" class="history-grid reveal-stagger">
+                    <!-- Recent tracks will be injected here -->
+                </div>
+            </div>
+
+            <div class="viz-card reveal" style="grid-column: 1/-1; margin-top: 40px; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 30px; background: rgba(0,0,0,0.2);">
+                <span class="label">Neural Data Access Info</span>
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1xl)); gap: 30px; margin-top: 15px;">
+                    <div>
+                        <h3 style="color: var(--primary); font-size: 1.1rem; margin-bottom: 8px;">Why is some data missing?</h3>
+                        <p class="item-sub" style="line-height: 1.6;">Spotify's live API has a "memory" of only the <strong>last 50 songs</strong> you played. If you haven't listened to music recently, or use Private Sessions, some windows may appear empty. We now aggregate multiple time ranges to provide the most complete profile possible.</p>
+                    </div>
+                    <div>
+                        <h3 style="color: var(--secondary); font-size: 1.1rem; margin-bottom: 8px;">How can I get my FULL history?</h3>
+                        <p class="item-sub" style="line-height: 1.6;">For your complete "All Time" history, go to <a href="https://www.spotify.com/account/privacy/" target="_blank" style="color: var(--primary); text-decoration: underline;">Spotify Privacy Settings</a> and request your <strong>Extended Streaming History</strong>. Once you receive your JSON files, you'll have access to every second of your musical journey.</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <script src="/static/js/app.js?v=4"></script>
+</body>
+</html>
