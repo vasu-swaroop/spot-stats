@@ -44,3 +44,36 @@ class EvolutionData(BaseModel):
 class DiscoveryData(BaseModel):
     month: str
     new_artists: int
+
+
+class SongGraphNode(BaseModel):
+    id: str
+    track_name: str
+    artist: str
+    played_at: str
+    session_id: int
+    energy: float
+    valence: float
+    danceability: float
+    tempo_norm: float
+
+
+class SongGraphEdge(BaseModel):
+    source: str
+    target: str
+    type: str
+    score: float
+    reasons: List[str]
+
+
+class SongGraphSession(BaseModel):
+    session_id: int
+    start_time: datetime
+    end_time: datetime
+    track_count: int
+
+
+class SongGraphResponse(BaseModel):
+    nodes: List[SongGraphNode]
+    edges: List[SongGraphEdge]
+    sessions: List[SongGraphSession]

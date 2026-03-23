@@ -57,12 +57,32 @@ class VibeEngine:
             }
         }
 
-    def _generate_insights(self, stats: Dict[str, float]) -> List[str]:
+    def _generate_insights(self, stats: Dict[str, float], artists: List[Dict[str, Any]] = None, tracks: List[Dict[str, Any]] = None) -> List[str]:
         insights = []
         
+        # Analyze top artist if available
+        top_artist_name = None
+        if artists:
+            # Assumes artists list has some frequency order or we just pick the first few
+            # We can get the most common artist from tracks if tracks is provided
+            if tracks:
+                from collections import Counter
+                artist_names = []
+                for t in tracks:
+                    track_obj = t.get('track', t)
+                    if track_obj and track_obj.get('artists'):
+                        artist_names.append(track_obj['artists'][0].get('name', 'Unknown'))
+                if artist_names:
+                    top_artist_name = Counter(artist_names).most_common(1)[0][0]
+            elif artists:
+                top_artist_name = artists[0].get('name')
+
         # Energy Insights
         if stats["energy"] > 0.8:
-            insights.append("Your energy levels are peaking. You're in a high-octane state of mind.")
+            if top_artist_name:
+                insights.append(f"Your energy levels are peaking. High-octane tracks from artists like {top_artist_name} are dominating your feed.")
+            else:
+                insights.append("Your energy levels are peaking. You're in a high-octane state of mind.")
         elif stats["energy"] < 0.2:
             insights.append("You're in a deep recharge phase. Minimalist textures are dominating.")
         else:
@@ -70,7 +90,7 @@ class VibeEngine:
             
         # Valence Insights
         if stats["valence"] > 0.7:
-            insights.append("There's a noticeable euphoria in your current rotation.")
+            insights.append("There's a noticeable euphoria and positive drift in your current rotation.")
         elif stats["valence"] < 0.3:
             insights.append("You're exploring deeper, more sombre emotional landscapes.")
         else:
@@ -78,7 +98,10 @@ class VibeEngine:
             
         # Diversity/Focus
         if stats["dance"] > 0.75:
-            insights.append("Rhythm is your primary language right now. Heavy syncopation detected.")
+            if top_artist_name:
+                insights.append(f"Rhythm is your primary language right now. Heavy syncopation detected, driven by {top_artist_name}.")
+            else:
+                insights.append("Rhythm is your primary language right now. Heavy syncopation detected.")
         elif stats["dance"] < 0.3:
             insights.append("Structural complexity is outweighing rhythmic drive in your feed.")
 
@@ -309,14 +332,20 @@ class VibeEngine:
     def generate_musical_signature(self, stats: Dict[str, float]) -> str:
         """Generates a short poetic summary of the acoustics."""
         sig = []
-        if stats["energy"] > 0.7: sig.append("High-Octane")
-        else: sig.append("Atmospheric")
+        if stats["energy"] > 0.7:
+            sig.append("High-Octane")
+        else:
+            sig.append("Atmospheric")
         
-        if stats["valence"] > 0.6: sig.append("Radiant")
-        else: sig.append("Submerged")
+        if stats["valence"] > 0.6:
+            sig.append("Radiant")
+        else:
+            sig.append("Submerged")
         
-        if stats["acoustic"] > 0.6: sig.append("Organic")
-        else: sig.append("Industrial")
+        if stats["acoustic"] > 0.6:
+            sig.append("Organic")
+        else:
+            sig.append("Industrial")
         
         return " // ".join(sig)
 
@@ -397,7 +426,7 @@ class VibeEngine:
             "speechiness_level": stats["speech"],
             "description": archetype["desc"],
             "musical_signature": musical_signature,
-            "insights": self._generate_insights(stats),
+            "insights": self._generate_insights(stats, artists=artists, tracks=tracks),
             "traits": archetype["traits"],
             "track_count": len(valid_features),
             "color": archetype["color"],

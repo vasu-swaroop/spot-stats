@@ -1,4 +1,4 @@
-# Spot Stats - Bug Fixes Applied
+e# Spot Stats - Bug Fixes Applied
 
 ## Summary of Issues Fixed
 

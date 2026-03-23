@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SpotStats Radio — Interactive Feedback-Driven Radio</title>
+  <meta name="description" content="Control your Spotify queue with real-time feedback. Shape recommendations live.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    /* ── Reset & tokens ── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg:        #0a0a0f;
+      --surface:   #12121a;
+      --surface2:  #1a1a26;
+      --surface3:  #222234;
+      --border:    rgba(255,255,255,0.07);
+      --accent:    #1db954;
+      --accent2:   #7c3aed;
+      --accent3:   #06b6d4;
+      --warn:      #f59e0b;
+      --danger:    #ef4444;
+      --text:      #e8e8f0;
+      --muted:     #888899;
+      --glass:     rgba(255,255,255,0.04);
+      --radius:    14px;
+      --shadow:    0 8px 32px rgba(0,0,0,0.5);
+      --glow-g:    0 0 20px rgba(29,185,84,0.25);
+      --glow-p:    0 0 20px rgba(124,58,237,0.25);
+    }
+    html, body { height: 100%; font-family: 'Inter', sans-serif; background: var(--bg); color: var(--text); }
+    a { color: inherit; text-decoration: none; }
+
+    /* ── Layout ── */
+    .layout { display: grid; grid-template-columns: 1fr 340px; grid-template-rows: auto 1fr; min-height: 100vh; gap: 0; }
+
+    /* ── Top Bar ── */
+    .topbar {
+      grid-column: 1 / -1;
+      display: flex; align-items: center; gap: 16px;
+      padding: 14px 28px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+    }
+    .topbar-logo { font-size: 20px; font-weight: 700; background: linear-gradient(135deg, var(--accent), var(--accent3)); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+    .topbar-subtitle { color: var(--muted); font-size: 13px; }
+    .topbar-nav { margin-left: auto; display: flex; gap: 8px; }
+    .topbar-nav a { padding: 6px 14px; border-radius: 20px; font-size: 13px; font-weight: 500; color: var(--muted); transition: all .2s; }
+    .topbar-nav a:hover, .topbar-nav a.active { background: var(--glass); color: var(--text); }
+
+    /* ── Main column ── */
+    .main { padding: 28px; overflow-y: auto; display: flex; flex-direction: column; gap: 24px; }
+
+    /* ── Sidebar ── */
+    .sidebar {
+      background: var(--surface);
+      border-left: 1px solid var(--border);
+      padding: 22px 20px;
+      overflow-y: auto;
+      display: flex; flex-direction: column; gap: 20px;
+    }
+
+    /* ── Glass card ── */
+    .card {
+      background: var(--glass);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      backdrop-filter: blur(12px);
+    }
+    .card-title { font-size: 11px; font-weight: 600; letter-spacing: 1.5px; text-transform: uppercase; color: var(--muted); margin-bottom: 14px; }
+
+    /* ── Now Playing ── */
+    #now-playing { display: none; }
+    #now-playing.active { display: block; }
+    .now-playing-card {
+      display: flex; align-items: center; gap: 20px;
+      background: linear-gradient(135deg, rgba(29,185,84,0.08), rgba(124,58,237,0.08));
+      border: 1px solid rgba(29,185,84,0.2);
+      border-radius: var(--radius);
+      padding: 20px;
+      position: relative; overflow: hidden;
+    }
+    .now-playing-card::before {
+      content: ''; position: absolute; inset: 0;
+      background: linear-gradient(135deg, rgba(29,185,84,0.04), transparent);
+      pointer-events: none;
+    }
+    .now-playing-card.pulse { animation: cardPulse .5s ease; }
+    @keyframes cardPulse { 0%,100%{transform:scale(1)} 50%{transform:scale(1.01)} }
+    .np-art { width: 90px; height: 90px; border-radius: 10px; object-fit: cover; box-shadow: var(--shadow); flex-shrink: 0; }
+    .np-meta { flex: 1; min-width: 0; }
+    .np-label { font-size: 10px; letter-spacing: 1.5px; text-transform: uppercase; color: var(--accent); font-weight: 600; margin-bottom: 6px; }
+    .np-title { font-size: 20px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .np-artist { font-size: 14px; color: var(--muted); margin-top: 4px; }
+    .np-album { font-size: 12px; color: var(--muted); opacity: .7; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .np-open-spotify {
+      display: none; align-items: center; gap: 6px;
+      margin-top: 10px; padding: 6px 14px;
+      background: var(--accent); color: #000; font-weight: 700; font-size: 12px;
+      border-radius: 20px; width: fit-content;
+      transition: opacity .2s;
+    }
+    .np-open-spotify:hover { opacity: .85; }
+    .now-playing-placeholder {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: 40px; gap: 12px; color: var(--muted);
+      border: 2px dashed var(--border); border-radius: var(--radius);
+    }
+    .now-playing-placeholder .icon { font-size: 48px; opacity: .4; }
+    .now-playing-placeholder p { font-size: 14px; }
+
+    /* ── Feedback bar ── */
+    .feedback-bar { display: flex; flex-wrap: wrap; gap: 10px; }
+    .fb-btn {
+      display: flex; align-items: center; gap: 7px;
+      padding: 10px 18px; border-radius: 24px; border: 1px solid var(--border);
+      background: var(--surface2); color: var(--text);
+      font-family: inherit; font-size: 13px; font-weight: 500;
+      cursor: pointer; transition: all .2s; white-space: nowrap;
+    }
+    .fb-btn:hover { border-color: var(--accent); background: rgba(29,185,84,0.1); transform: translateY(-1px); }
+    .fb-btn--active { background: rgba(29,185,84,0.2) !important; border-color: var(--accent) !important; box-shadow: var(--glow-g); transform: scale(0.97); }
+    .fb-btn--danger:hover  { border-color: var(--danger); background: rgba(239,68,68,0.1); }
+    .fb-btn--purple:hover  { border-color: var(--accent2); background: rgba(124,58,237,0.1); }
+    .fb-btn--cyan:hover    { border-color: var(--accent3); background: rgba(6,182,212,0.1); }
+    .fb-btn--amber:hover   { border-color: var(--warn); background: rgba(245,158,11,0.1); }
+
+    /* ── Queue per-track feedback ── */
+    .qi-feedback-bar {
+      display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px;
+      padding-top: 10px; border-top: 1px dashed var(--border);
+    }
+    .qi-fb-btn {
+      display: flex; align-items: center; justify-content: center;
+      width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text);
+      font-size: 14px; cursor: pointer; transition: all .2s;
+    }
+    .qi-fb-btn:hover { border-color: var(--accent); background: rgba(29,185,84,0.1); transform: translateY(-1px); }
+    .qi-fb-btn--active { background: rgba(29,185,84,0.2) !important; border-color: var(--accent) !important; box-shadow: var(--glow-g); transform: scale(0.97); }
+    .qi-fb-btn.purple:hover  { border-color: var(--accent2); background: rgba(124,58,237,0.1); }
+    .qi-fb-btn.danger:hover  { border-color: var(--danger); background: rgba(239,68,68,0.1); }
+    .qi-fb-btn.cyan:hover    { border-color: var(--accent3); background: rgba(6,182,212,0.1); }
+    .qi-fb-btn.amber:hover   { border-color: var(--warn); background: rgba(245,158,11,0.1); }
+
+    /* ── Spotify controls bar ── */
+    .control-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .ctrl-btn {
+      display: flex; align-items: center; gap: 7px;
+      padding: 10px 18px; border-radius: 24px;
+      font-family: inherit; font-size: 13px; font-weight: 600;
+      cursor: pointer; transition: all .2s; border: none;
+    }
+    .ctrl-btn--green { background: var(--accent); color: #000; }
+    .ctrl-btn--green:hover { opacity: .85; }
+    .ctrl-btn--outline { background: transparent; border: 1px solid var(--border); color: var(--text); }
+    .ctrl-btn--outline:hover { border-color: var(--accent3); background: rgba(6,182,212,0.1); }
+    .ctrl-btn.loading { opacity: .6; pointer-events: none; }
+    #btn-open-playlist {
+      display: none; align-items: center; gap: 7px;
+      padding: 10px 18px; border-radius: 24px;
+      background: var(--accent2); color: #fff;
+      font-family: inherit; font-size: 13px; font-weight: 600;
+      transition: opacity .2s;
+    }
+    #btn-open-playlist:hover { opacity: .85; }
+
+    /* ── Queue panel ── */
+    .queue-list { list-style: none; display: flex; flex-direction: column; gap: 6px; max-height: 480px; overflow-y: auto; padding-right: 4px; }
+    .queue-list::-webkit-scrollbar { width: 4px; }
+    .queue-list::-webkit-scrollbar-track { background: transparent; }
+    .queue-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+    .queue-item {
+      display: flex; flex-direction: column; gap: 4px;
+      padding: 12px 14px; border-radius: 12px;
+      background: var(--surface2); border: 1px solid var(--border);
+      cursor: default; transition: all .2s;
+      animation: slideIn .3s ease;
+    }
+    .queue-item-header {
+      display: flex; align-items: center; gap: 12px; width: 100%;
+    }
+    @keyframes slideIn { from { opacity:0; transform:translateX(12px); } }
+    .queue-item:hover { background: var(--surface3); border-color: rgba(255,255,255,0.12); }
+    .queue-item--first { border-color: rgba(29,185,84,0.25); background: rgba(29,185,84,0.05); }
+    .qi-art { width: 40px; height: 40px; border-radius: 6px; object-fit: cover; flex-shrink: 0; background: var(--surface3); }
+    .qi-info { flex: 1; min-width: 0; }
+    .qi-name { font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+    .qi-artist { font-size: 11px; color: var(--muted); }
+    .qi-actions { display: flex; gap: 6px; flex-shrink: 0; }
+    .qi-btn { padding: 4px 10px; border-radius: 12px; font-size: 11px; font-weight: 600; cursor: pointer; transition: all .15s; border: none; }
+    .qi-btn--q { background: rgba(29,185,84,0.15); color: var(--accent); }
+    .qi-btn--q:hover { background: rgba(29,185,84,0.3); }
+    .qi-btn--sp { background: transparent; color: var(--muted); border: 1px solid var(--border); }
+    .qi-btn--sp:hover { border-color: var(--accent); color: var(--accent); }
+    .queue-empty { text-align: center; padding: 24px; color: var(--muted); font-size: 13px; }
+
+    /* ── Sidebar stats ── */
+    .stat-row { display: flex; justify-content: space-between; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
+    .stat-row:last-child { border-bottom: none; }
+    .stat-val { font-weight: 600; color: var(--accent); }
+    .bar-label { font-size: 11px; color: var(--muted); margin-bottom: 5px; display: flex; justify-content: space-between; }
+    .bar-track { background: var(--surface3); border-radius: 4px; height: 6px; margin-bottom: 10px; overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: 4px; background: linear-gradient(90deg, var(--accent), var(--accent3)); transition: width .5s ease; width: 0%; }
+
+    /* ── Seed Modal ── */
+    .modal-overlay {
+      display: none; position: fixed; inset: 0; z-index: 100;
+      background: rgba(0,0,0,0.75); backdrop-filter: blur(8px);
+      align-items: center; justify-content: center;
+    }
+    .modal-overlay.active { display: flex; }
+    .modal {
+      background: var(--surface2); border: 1px solid var(--border);
+      border-radius: 18px; padding: 28px; width: min(520px, 95vw);
+      max-height: 80vh; display: flex; flex-direction: column; gap: 16px;
+      box-shadow: 0 24px 64px rgba(0,0,0,0.6);
+      animation: modalIn .3s ease;
+    }
+    @keyframes modalIn { from { opacity:0; transform:scale(.96) translateY(12px); } }
+    .modal-title { font-size: 18px; font-weight: 700; }
+    .modal-subtitle { font-size: 13px; color: var(--muted); }
+    .seed-search {
+      padding: 10px 16px; border-radius: 24px;
+      background: var(--surface3); border: 1px solid var(--border);
+      color: var(--text); font-family: inherit; font-size: 14px; width: 100%;
+      outline: none; transition: border-color .2s;
+    }
+    .seed-search:focus { border-color: var(--accent); }
+    .seed-results { overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 8px; }
+    .result-group-header { font-size: 10px; letter-spacing: 1.5px; text-transform: uppercase; color: var(--muted); padding: 4px 0; }
+    .seed-card {
+      display: flex; align-items: center; gap: 12px;
+      padding: 10px 12px; border-radius: 10px;
+      background: var(--surface3); border: 1px solid var(--border);
+      transition: all .2s;
+    }
+    .seed-card:hover { background: rgba(29,185,84,0.08); border-color: rgba(29,185,84,0.2); }
+    .seed-card img { width: 44px; height: 44px; border-radius: 6px; object-fit: cover; background: var(--surface); flex-shrink: 0; }
+    .seed-info { flex: 1; min-width: 0; }
+    .seed-name { font-size: 13px; font-weight: 500; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .seed-sub { font-size: 11px; color: var(--muted); }
+    .seed-pick-btn {
+      padding: 6px 14px; border-radius: 16px; border: none;
+      background: var(--accent); color: #000; font-weight: 700; font-size: 12px;
+      cursor: pointer; white-space: nowrap; transition: opacity .2s; flex-shrink: 0;
+    }
+    .seed-pick-btn:hover { opacity: .85; }
+    .no-results { text-align: center; color: var(--muted); font-size: 13px; padding: 20px; }
+
+    /* ── Banners & toasts ── */
+    #fallback-banner {
+      display: none; align-items: center; gap: 10px;
+      padding: 10px 16px; border-radius: 10px;
+      background: rgba(245,158,11,0.1); border: 1px solid rgba(245,158,11,0.3);
+      color: var(--warn); font-size: 12px;
+    }
+    #error-banner {
+      display: none; padding: 12px 16px; border-radius: 10px;
+      background: rgba(239,68,68,0.1); border: 1px solid rgba(239,68,68,0.3);
+      color: #fca5a5; font-size: 13px;
+    }
+    .loading-overlay {
+      display: none; position: fixed; inset: 0; z-index: 200;
+      background: rgba(0,0,0,0.6); align-items: center; justify-content: center;
+      flex-direction: column; gap: 16px; color: var(--text);
+    }
+    .spinner {
+      width: 40px; height: 40px; border: 3px solid var(--border);
+      border-top-color: var(--accent); border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .toast {
+      position: fixed; bottom: 28px; left: 50%; transform: translateX(-50%) translateY(20px);
+      background: var(--surface3); border: 1px solid var(--border);
+      padding: 10px 20px; border-radius: 24px; font-size: 13px; font-weight: 500;
+      opacity: 0; transition: all .3s; pointer-events: none; z-index: 300; white-space: nowrap;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    .toast--error { border-color: rgba(239,68,68,0.4); color: #fca5a5; }
+
+    /* ── Responsive ── */
+    @media (max-width: 900px) {
+      .layout { grid-template-columns: 1fr; }
+      .sidebar { border-left: none; border-top: 1px solid var(--border); }
+    }
+  </style>
+</head>
+<body>
+
+<!-- Loading overlay -->
+<div class="loading-overlay" id="loading-overlay">
+  <div class="spinner"></div>
+  <span>Building your radio…</span>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<!-- Seed Modal -->
+<div class="modal-overlay" id="seed-modal">
+  <div class="modal">
+    <div>
+      <div class="modal-title">🎙 Start Your Radio</div>
+      <div class="modal-subtitle">Pick a track or artist to seed the radio. Feedback will shape it from there.</div>
+    </div>
+    
+    <button class="seed-pick-btn" style="width:100%; padding: 12px; font-size: 14px; background: var(--accent2); color: white;" onclick="takeOverPlayer()">
+        🚀 Take Over Currently Playing Track
+    </button>
+    <div style="text-align: center; font-size: 13px; color: var(--muted); margin: -4px 0 4px 0;">— OR —</div>
+
+    <input type="text" class="seed-search" id="seed-search-input" placeholder="Search by track or artist name…" autocomplete="off">
+    <div class="seed-results" id="seed-results">
+      <p class="no-results" style="padding-top:32px;">Loading suggestions…</p>
+    </div>
+  </div>
+</div>
+
+<!-- App layout -->
+<div class="layout">
+
+  <!-- Top bar -->
+  <header class="topbar">
+    <div class="topbar-logo">SpotStats</div>
+    <div class="topbar-subtitle">Interactive Radio</div>
+    <nav class="topbar-nav">
+      <a href="/">Dashboard</a>
+      <a href="/radio.html" class="active">🎙 Radio</a>
+    </nav>
+  </header>
+
+  <!-- Main -->
+  <main class="main">
+
+    <!-- Error / fallback banners -->
+    <div id="error-banner"></div>
+    <div id="fallback-banner">
+      ⚠ Spotify recommendations API unavailable. Serving tracks from your local cache instead.
+    </div>
+
+    <!-- Now Playing -->
+    <section>
+      <div class="card-title">Now Playing</div>
+      <div id="now-playing">
+        <div class="now-playing-card">
+          <img class="np-art" src="" alt="">
+          <div class="np-meta">
+            <div class="np-label">🎙 Radio</div>
+            <div class="np-title">—</div>
+            <div class="np-artist">—</div>
+            <div class="np-album">—</div>
+            <a class="np-open-spotify" href="#" target="_blank">▶ Open in Spotify</a>
+          </div>
+        </div>
+      </div>
+      <div class="now-playing-placeholder" id="np-placeholder">
+        <div class="icon">🎙</div>
+        <p>Seed the radio to get started</p>
+      </div>
+    </section>
+
+
+    <!-- Spotify controls -->
+    <section class="card">
+      <div class="card-title">Spotify Controls</div>
+      <div class="control-bar">
+        <button class="ctrl-btn ctrl-btn--outline" id="btn-auto-queue-toggle">🤖 Auto-Queue: ON</button>
+        <button class="ctrl-btn ctrl-btn--outline" id="btn-live-override-toggle" title="Instantly replace the Spotify player queue with Radio queue">🚀 Live Override: OFF</button>
+        <button class="ctrl-btn ctrl-btn--outline" id="btn-auto-sync-toggle" title="Continuously map queue to a Spotify playlist">🔄 Auto-Sync: OFF</button>
+        <button class="ctrl-btn ctrl-btn--outline" id="btn-add-queue">⊕ Add Current</button>
+        <button class="ctrl-btn ctrl-btn--outline" id="btn-queue-all">⊕ Queue All</button>
+        <button class="ctrl-btn ctrl-btn--outline" id="btn-sync-playlist">🔄 Sync Once</button>
+        <a class="ctrl-btn" id="btn-open-playlist" href="#" target="_blank">🎵 Open Playlist</a>
+      </div>
+      <p style="margin-top:10px; font-size:11px; color:var(--muted);">
+        <strong>Auto-Queue</strong> instantly plays tracks by injecting them into your live Spotify player queue.<br>
+        <strong>Live Override</strong> dynamically replaces the entire upcoming Spotify queue exactly mirroring the Radio exactly in real-time.<br>
+        <strong>Auto-Sync</strong> continuously updates a private <strong>🎙 SpotStats Radio</strong> playlist in your library with the latest recommendations so you can control it directly from Spotify.
+      </p>
+    </section>
+
+    <!-- Queue -->
+    <section class="card">
+      <div class="card-title">Upcoming Tracks</div>
+      <ul class="queue-list" id="queue-list">
+        <li class="queue-empty">Start the radio to see recommendations</li>
+      </ul>
+    </section>
+
+  </main>
+
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="card-title" style="margin-bottom:4px;">Radio State</div>
+
+    <div>
+      <div class="stat-row"><span>Seed Tracks</span><span class="stat-val" id="seeds-track-count">—</span></div>
+      <div class="stat-row"><span>Seed Artists</span><span class="stat-val" id="seeds-artist-count">—</span></div>
+      <div class="stat-row"><span>Feedback Applied</span><span class="stat-val" id="feedback-count">0</span></div>
+      <div class="stat-row"><span>Liked Tracks</span><span class="stat-val" id="liked-count">0</span></div>
+      <div class="stat-row"><span>Disliked</span><span class="stat-val" id="disliked-count">0</span></div>
+    </div>
+
+    <div class="card-title" style="margin-bottom:4px;">Target Vibe</div>
+    <div>
+      <div class="bar-label"><span>Energy</span><span class="bar-label-val" id="energy-val">–</span></div>
+      <div class="bar-track"><div class="bar-fill" id="bar-energy"></div></div>
+
+      <div class="bar-label"><span>Mood (Valence)</span><span class="bar-label-val" id="valence-val">–</span></div>
+      <div class="bar-track"><div class="bar-fill" id="bar-valence"></div></div>
+
+      <div class="bar-label"><span>Danceability</span><span class="bar-label-val" id="danceability-val">–</span></div>
+      <div class="bar-track"><div class="bar-fill" id="bar-danceability"></div></div>
+    </div>
+
+    <div style="margin-top:auto; padding-top:16px; border-top:1px solid var(--border);">
+      <button
+        onclick="openSeedModal()"
+        style="width:100%; padding:10px; border-radius:24px; border:1px solid var(--border); background:var(--surface3); color:var(--text); font-family:inherit; font-size:13px; font-weight:600; cursor:pointer; transition:all .2s;"
+        onmouseover="this.style.borderColor='var(--accent)'"
+        onmouseout="this.style.borderColor='var(--border)'">
+        🔀 New Seed
+      </button>
+    </div>
+  </aside>
+
+</div>
+
+<script src="/static/js/radio.js"></script>
+<script>
+  // Fix bar label IDs referenced in JS
+  document.querySelectorAll('.bar-track').forEach((track, i) => {
+    const fills = ['bar-energy', 'bar-valence', 'bar-danceability'];
+    const vals = ['energy-val', 'valence-val', 'danceability-val'];
+    const fill = track.querySelector('.bar-fill');
+    if (fill) fill.id = fills[i];
+    // Attach val span to label
+    const label = track.previousElementSibling;
+    if (label) {
+      const span = label.querySelector('span:last-child');
+      if (span) span.className = 'bar-label-val';
+    }
+  });
+</script>
+</body>
+</html>

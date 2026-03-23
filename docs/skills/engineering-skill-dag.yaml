@@ -1,0 +1,304 @@
+version: 1
+name: engineering-skill-dag
+updated: 2026-03-18
+
+invariants:
+  - all_paths_start_with: using-superpowers
+  - all_paths_must_include: verification-before-completion
+  - delivery_paths_must_include: commit-work
+  - mandatory_gates_cannot_be_bypassed: true
+
+levels:
+  L0: protocol
+  L1: governance
+  L2: build-discipline
+  L3: planning-execution
+  L4: delivery-closeout
+  L5: domain-tooling
+  L6: meta-orchestration
+
+nodes:
+  - id: using-superpowers
+    level: L0
+    kind: gate
+    trigger: start-of-work
+
+  - id: requirements-clarity
+    level: L1
+    kind: core
+    trigger: ambiguity-or-constraints-unknown
+
+  - id: brainstorming
+    level: L1
+    kind: core
+    trigger: creative-or-product-design-work
+
+  - id: writing-clearly-and-concisely
+    level: L1
+    kind: optional
+    trigger: report-or-doc-quality-needs
+
+  - id: session-handoff
+    level: L1
+    kind: optional
+    trigger: context-transfer-or-session-end
+
+  - id: systematic-debugging
+    level: L2
+    kind: core
+    trigger: bug-test-failure-unexpected-behavior
+
+  - id: test-driven-development
+    level: L2
+    kind: core
+    trigger: feature-or-bug-implementation
+
+  - id: requesting-code-review
+    level: L2
+    kind: optional
+    trigger: major-change-before-merge
+
+  - id: receiving-code-review
+    level: L2
+    kind: optional
+    trigger: process-review-feedback
+
+  - id: verification-before-completion
+    level: L2
+    kind: terminal
+    trigger: before-completion-claim
+
+  - id: writing-plans
+    level: L3
+    kind: core
+    trigger: multi-step-work-before-coding
+
+  - id: executing-plans
+    level: L3
+    kind: core
+    trigger: execute-written-plan
+
+  - id: subagent-driven-development
+    level: L3
+    kind: optional
+    trigger: in-session-task-dispatch
+
+  - id: dispatching-parallel-agents
+    level: L3
+    kind: optional
+    trigger: independent-parallelizable-work
+
+  - id: using-git-worktrees
+    level: L3
+    kind: optional
+    trigger: workspace-isolation-needed
+
+  - id: commit-work
+    level: L4
+    kind: core
+    trigger: create-clean-commit-boundary
+
+  - id: finishing-a-development-branch
+    level: L4
+    kind: optional
+    trigger: post-implementation-integration-choice
+
+  - id: qa-test-planner
+    level: L5
+    kind: optional
+    trigger: test-strategy-or-regression-plan
+
+  - id: react-dev
+    level: L5
+    kind: optional
+    trigger: react-typescript-ui-work
+
+  - id: mui
+    level: L5
+    kind: optional
+    trigger: material-ui-v7-work
+
+  - id: database-schema-designer
+    level: L5
+    kind: optional
+    trigger: schema-design-migrations-indexing
+
+  - id: openapi-to-typescript
+    level: L5
+    kind: optional
+    trigger: openapi-to-ts-types-guards
+
+  - id: mermaid-diagrams
+    level: L5
+    kind: optional
+    trigger: architecture-or-flow-diagram
+
+  - id: c4-architecture
+    level: L5
+    kind: optional
+    trigger: c4-architecture-modeling
+
+  - id: codex
+    level: L5
+    kind: optional
+    trigger: codex-cli-assistance
+
+  - id: gemini
+    level: L5
+    kind: optional
+    trigger: large-context-analysis
+
+  - id: perplexity
+    level: L5
+    kind: optional
+    trigger: external-research
+
+  - id: dependency-updater
+    level: L5
+    kind: optional
+    trigger: dependency-upgrade-work
+
+  - id: meta-skill-maker
+    level: L6
+    kind: core
+    mode: proposal-only
+    trigger: compose-or-evolve-skill-dag
+
+edges:
+  - from: using-superpowers
+    to: requirements-clarity
+    kind: hard
+    reason: enforce-process-entry
+
+  - from: requirements-clarity
+    to: systematic-debugging
+    kind: conditional
+    when: intent in [bug, incident]
+
+  - from: requirements-clarity
+    to: brainstorming
+    kind: conditional
+    when: intent in [feature, ideation]
+
+  - from: brainstorming
+    to: writing-plans
+    kind: hard
+
+  - from: writing-plans
+    to: executing-plans
+    kind: conditional
+    when: execution_mode == separate_session
+
+  - from: writing-plans
+    to: subagent-driven-development
+    kind: conditional
+    when: execution_mode == in_session
+
+  - from: subagent-driven-development
+    to: dispatching-parallel-agents
+    kind: conditional
+    when: tasks_are_independent == true
+
+  - from: systematic-debugging
+    to: test-driven-development
+    kind: hard
+
+  - from: executing-plans
+    to: test-driven-development
+    kind: hard
+
+  - from: test-driven-development
+    to: requesting-code-review
+    kind: conditional
+    when: change_risk in [medium, high]
+
+  - from: receiving-code-review
+    to: test-driven-development
+    kind: hard
+
+  - from: requesting-code-review
+    to: verification-before-completion
+    kind: hard
+
+  - from: test-driven-development
+    to: verification-before-completion
+    kind: fallback
+
+  - from: systematic-debugging
+    to: writing-clearly-and-concisely
+    kind: conditional
+    when: report_required == true
+
+  - from: writing-clearly-and-concisely
+    to: qa-test-planner
+    kind: conditional
+    when: regression_plan_required == true
+
+  - from: qa-test-planner
+    to: verification-before-completion
+    kind: hard
+
+  - from: verification-before-completion
+    to: commit-work
+    kind: hard
+
+  - from: commit-work
+    to: finishing-a-development-branch
+    kind: conditional
+    when: integration_decision_required == true
+
+  - from: any
+    to: requirements-clarity
+    kind: escalation
+    when: ambiguity_increases == true
+
+  - from: any
+    to: verification-before-completion
+    kind: fallback
+    when: completion_claim == true
+
+routers:
+  bug:
+    - using-superpowers
+    - requirements-clarity
+    - systematic-debugging
+    - test-driven-development
+    - verification-before-completion
+    - commit-work
+
+  feature:
+    - using-superpowers
+    - brainstorming
+    - writing-plans
+    - executing-plans|subagent-driven-development
+    - test-driven-development
+    - requesting-code-review
+    - verification-before-completion
+    - commit-work
+    - finishing-a-development-branch
+
+  incident:
+    - using-superpowers
+    - requirements-clarity
+    - systematic-debugging
+    - writing-clearly-and-concisely
+    - qa-test-planner
+    - verification-before-completion
+    - commit-work
+
+  ideation:
+    - using-superpowers
+    - brainstorming
+    - perplexity|gemini|codex
+    - writing-plans
+    - executing-plans|subagent-driven-development
+    - verification-before-completion
+
+meta:
+  composer: meta-skill-maker
+  creation_mode: proposal-only
+  proposal_required_conditions:
+    - no_existing_skill_matches_trigger_and_constraints
+    - ad_hoc_composition_repeated_at_least_3_times
+    - critical_step_has_no_enforceable_node
+    - cycle_or_ambiguity_not_resolvable_with_edge_rules

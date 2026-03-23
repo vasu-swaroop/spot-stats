@@ -53,6 +53,7 @@ from routes.top_routes import get_router as top_router
 from routes.recent_routes import get_router as recent_router
 from routes.analytics_routes import get_router as analytics_router
 from routes.llm_routes import get_router as llm_router
+from routes.radio_routes import get_router as radio_router
 
 app.include_router(main_router(), prefix="")
 app.include_router(vibe_router(), prefix="")
@@ -60,6 +61,8 @@ app.include_router(top_router(), prefix="")
 app.include_router(recent_router(), prefix="")
 app.include_router(analytics_router(), prefix="")
 app.include_router(llm_router(), prefix="")
+app.include_router(radio_router(), prefix="")
+
 
 if __name__ == "__main__":
     import uvicorn

@@ -5,7 +5,32 @@ document.addEventListener('DOMContentLoaded', () => {
         if (status) status.innerHTML = `<span style="color:#ff4444">CRITICAL ERROR: ${msg} [L${line}:${col}]</span>`;
         return false;
     };
-    console.log("🧠 SPOTSTATS: Neural link initializing...");
+    // Initialize artifact system registry and register plugins
+    const ArtifactRegistrySystem = window.ArtifactRegistry?.getInstance?.() || null;
+
+    if (ArtifactRegistrySystem && window.SessionIntentArtifact) {
+        ArtifactRegistrySystem.register('session-intent', window.SessionIntentArtifact, {
+            elementId: 'llm-intent'
+        });
+    }
+    if (ArtifactRegistrySystem && window.NeuralJournalArtifact) {
+        ArtifactRegistrySystem.register('neural-journal', window.NeuralJournalArtifact, {
+            elementId: 'llm-journal'
+        });
+    }
+    if (ArtifactRegistrySystem && window.ClassificationRing) {
+        ArtifactRegistrySystem.register('classification-ring', window.ClassificationRing, {
+            elementId: 'llm-classification-tag'
+        });
+    }
+    if (ArtifactRegistrySystem && window.SummaryInsightsCard) {
+        ArtifactRegistrySystem.register('summary-insights-card', window.SummaryInsightsCard, {
+            elementId: 'insights-card-demo',
+            forceRender: true
+        });
+    }
+
+    console.log("🧠 SPOTSTATS: Neural link initializing. ..");
     let currentVibe = null;
     let targetVibe = null;
     let animationId = null;
@@ -14,6 +39,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let terrainOffset = 0;
     let terrainBeatCounter = 0;
     let terrainParticles = [];
+    let terrainDisabled = false;
     let terrainInited = false;
     let revealObserver = null;
 
@@ -113,21 +139,38 @@ document.addEventListener('DOMContentLoaded', () => {
 
         console.log("📊 Starting data fetch for range:", range);
         
+        // Ensure Song Flow Graph is initialized/refreshed
+        fetchAndRenderSongFlowGraph();
+        
         if (refresh) refreshBtn.classList.add('spinning');
 
         try {
             // Parallelize all fetches to avoid "stuck" sequential loads
-            const [vibeData, topTracks, topArtists, recentTracks] = await Promise.allSettled([
+            const [vibeData, topTracks, topArtists, recentTracks, userProfile] = await Promise.allSettled([
                 fetchVibe(token, range, refresh),
                 fetchTopData('tracks', token, range),
                 fetchTopData('artists', token, range),
-                fetchRecentData(token)
+                fetchRecentData(token),
+                fetchUserProfile(token)
             ]);
+
+            // 0. Process User Profile
+            if (userProfile.status === 'fulfilled') {
+                updateUserProfileUI(userProfile.value);
+            }
 
             // 1. Process Vibe Data (Must work for core UI)
             if (vibeData.status === 'fulfilled') {
                 console.log("✅ VIBE DATA FETCHED:", vibeData.value);
-                updateUI(vibeData.value);
+                try {
+                    updateUI(vibeData.value);
+                } catch (uiErr) {
+                    console.error("⚠️ UI render failed, keeping dashboard alive:", uiErr);
+                    const archetypeName = document.getElementById('archetype-name');
+                    if (archetypeName) archetypeName.textContent = "Neural Pulse Available";
+                    const vibeDesc = document.getElementById('vibe-desc');
+                    if (vibeDesc) vibeDesc.textContent = "Data sync succeeded, but one visualization module failed to initialize.";
+                }
             } else {
                 console.warn("⚠️ VIBE FETCH FAILED (Showing limited data):", vibeData.reason);
                 const archetypeName = document.getElementById('archetype-name');
@@ -148,8 +191,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 fetchAnalyticsTransitions(token);
                 fetchAnalyticsEvolution(token);
                 fetchAnalyticsDiscovery(token);
-                // Trigger LLM Insights
-                fetchLLMInsights(token);
+                // LLM Insights will be triggered manually
             } catch (e) {
                 console.warn("⚠️ Analytics fetch failed during initiation:", e);
             }
@@ -271,6 +313,32 @@ document.addEventListener('DOMContentLoaded', () => {
         const data = await resp.json();
         console.log("✅ RECENT DATA:", JSON.stringify(data, null, 2));
         return data;
+    }
+
+    async function fetchUserProfile(token) {
+        console.log(`🛰️ FETCHING USER PROFILE...`);
+        try {
+            const resp = await fetch(`/api/v1/me?token=${encodeURIComponent(token)}`);
+            if (!resp.ok) return null;
+            return await resp.json();
+        } catch (e) {
+            console.error("❌ Failed to fetch user profile", e);
+            return null;
+        }
+    }
+
+    function updateUserProfileUI(profile) {
+        if (!profile) return;
+        const container = document.getElementById('user-profile');
+        const avatar = document.getElementById('user-avatar');
+        const name = document.getElementById('user-name');
+        
+        if (container && avatar && name) {
+            avatar.src = profile.image_url;
+            name.textContent = profile.display_name;
+            container.classList.remove('hidden');
+            console.log("👤 User profile updated:", profile.display_name);
+        }
     }
 
     function renderGenres(genres) {
@@ -402,18 +470,130 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    const activateLlmBtn = document.getElementById('activate-llm-btn');
+    if (activateLlmBtn) {
+        activateLlmBtn.addEventListener('click', () => {
+            if (token) {
+                fetchLLMInsights(token);
+            } else {
+                fetchLLMInsights(localStorage.getItem('spotify_token') || '');
+            }
+        });
+    }
+
     const vibeCanvas = document.getElementById('vibe-canvas');
+    const vibePulseCard = document.getElementById('vibe-pulse-card');
+    let canvasHoverTimeout = null;
+    let tooltipElement = null;
+
+    // Initialize tooltip element once - append to the container div
+    function initTooltip() {
+        if (!tooltipElement) {
+            tooltipElement = document.querySelector('.neural-tooltip');
+            const container = vibePulseCard?.querySelector('.neural-canvas-container') || vibePulseCard;
+            if (!tooltipElement && container) {
+                tooltipElement = document.createElement('div');
+                tooltipElement.className = 'neural-tooltip';
+                container.appendChild(tooltipElement);
+            }
+        }
+    }
+
     if (vibeCanvas) {
+        // Ensure canvas card is positioned for absolute children
+        if (vibePulseCard) vibePulseCard.style.position = 'relative';
+
         vibeCanvas.addEventListener('mousemove', (e) => {
+            initTooltip();
             const rect = vibeCanvas.getBoundingClientRect();
             mouseX = e.clientX - rect.left;
             mouseY = e.clientY - rect.top;
             isMouseInVibe = true;
+
+            // Check for node hover and show tooltip
+            if (terrainParticles.length > 0 && targetVibe && currentVibe) {
+                let hoveredNodeFound = false;
+
+                terrainParticles.forEach(node => {
+                    const state = node.getHoverState(mouseX, mouseY);
+                    if (state.hovered) {
+                        hoveredNodeFound = true;
+                        showTooltip(state.data, e.clientX, e.clientY);
+                    }
+                });
+
+                if (!hoveredNodeFound) {
+                    hideTooltip();
+                }
+            }
         });
-        vibeCanvas.addEventListener('mouseleave', () => isMouseInVibe = false);
+
+        vibeCanvas.addEventListener('mouseleave', () => {
+            isMouseInVibe = false;
+            hideTooltip();
+        });
     }
 
-    document.querySelectorAll('.time-btn').forEach(btn => {
+    function showTooltip(data, clientX, clientY) {
+        if (!tooltipElement || !vibeCanvas) return;
+
+        clearTimeout(canvasHoverTimeout);
+
+        // Format color for display based on node type
+        const hexColor = data.type === 'tempo' ? '#818cf8' : (
+            data.type === 'energy' ? '#818cf8' : (
+                data.type === 'valence' ? '#fb7185' : '#2dd4bf'
+            )
+        );
+
+        tooltipElement.innerHTML = `
+            <div class="tooltip-header">
+                <span class="tooltip-icon">${data.icon}</span>
+                <span class="tooltip-node-id">${data.id}</span>
+            </div>
+            <div class="tooltip-row">
+                <span class="tooltip-label">Type</span>
+                <span class="tooltip-value">${data.type}</span>
+            </div>
+            <div class="tooltip-row">
+                <span class="tooltip-label">Intensity</span>
+                <span class="tooltip-value" style="color:${hexColor}">${data.value}</span>
+            </div>
+            <div class="tooltip-meter">
+                <div class="meter-bg">
+                    <div class="meter-fill" style="width: ${data.value}; background: ${hexColor};"></div>
+                </div>
+            </div>
+        `;
+
+        tooltipElement.classList.add('visible');
+
+        // Position relative to canvas container, not viewport
+        const canvasRect = vibeCanvas.getBoundingClientRect();
+        let left = clientX - canvasRect.left + 15;
+        let top = clientY - canvasRect.top - tooltipElement.offsetHeight - 10;
+
+        // Boundary checks relative to viewport
+        if (left > window.innerWidth - 200) {
+            left = clientX - canvasRect.left - tooltipElement.offsetWidth - 15;
+        }
+        if (top < 0) {
+            top = clientY - canvasRect.top + 15;
+        }
+
+        tooltipElement.style.left = `${left}px`;
+        tooltipElement.style.top = `${top}px`;
+    }
+
+    function hideTooltip() {
+        canvasHoverTimeout = setTimeout(() => {
+            if (tooltipElement) {
+                tooltipElement.classList.remove('visible');
+            }
+        }, 50);
+    }
+
+    document.querySelectorAll('button.time-btn').forEach(btn => {
         btn.style.cursor = 'pointer';
         btn.addEventListener('click', () => {
             const range = btn.dataset.range;
@@ -558,7 +738,7 @@ document.addEventListener('DOMContentLoaded', () => {
         renderListeningClock(data.chronobiology);
         renderVibeRadar(data);
 
-        if (!animationId) {
+        if (!animationId && !terrainDisabled) {
             renderUltraTerrain();
         }
     }
@@ -1085,8 +1265,10 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     class NeuralNode {
-        constructor(canvas) {
+        constructor(canvas, index) {
             this.canvas = canvas;
+            this.index = index;
+            this.lastHover = false;
             this.reset();
         }
         reset() {
@@ -1094,26 +1276,31 @@ document.addEventListener('DOMContentLoaded', () => {
             this.x3d = (Math.random() - 0.5) * 400;
             this.y3d = (Math.random() - 0.5) * 400;
             this.z3d = (Math.random() - 0.5) * 400;
-            
+
             this.baseSize = Math.random() * 3 + 1;
-            this.speedX = (Math.random() - 0.5) * 0.5;
-            this.speedY = (Math.random() - 0.5) * 0.5;
+            this.speedX = (Math.random() - 0.5) * 0.3;
+            this.speedY = (Math.random() - 0.5) * 0.3;
             this.speedZ = (Math.random() - 0.5) * 0.5;
-            
+
             // Current 2D projection
             this.x = 0;
             this.y = 0;
             this.scale = 1;
+
+            // Node semantic type based on index for visual variety
+            const types = ['energy', 'valence', 'danceability', 'tempo'];
+            this.type = types[this.index % types.length];
         }
         update(stats, beatFactor) {
             const energy = stats.energy_level || 0.5;
-            const agitation = energy * 2.0 + beatFactor * 3.0;
-            
+            const valence = stats.valence_level || 0.5;
+            const agitation = energy * 0.8 + beatFactor * 1.2; // Slower, more noticeable movement
+
             // Drift in 3D space
             this.x3d += this.speedX * agitation;
             this.y3d += this.speedY * agitation;
             this.z3d += this.speedZ * agitation;
-            
+
             // Constrain to a spherical volume
             const dist = Math.sqrt(this.x3d**2 + this.y3d**2 + this.z3d**2);
             if (dist > 300) {
@@ -1125,46 +1312,135 @@ document.addEventListener('DOMContentLoaded', () => {
                 this.speedY *= -1;
                 this.speedZ *= -1;
             }
-            
+
             // Pulse based on beat
             const pulse = 1.0 + beatFactor * 0.2;
-            
+
             // Simple 3D to 2D projection
             const fov = 400;
             const viewDist = 800;
             this.scale = fov / (viewDist + this.z3d);
             this.x = (this.canvas.clientWidth / 2) + this.x3d * this.scale * pulse;
             this.y = (this.canvas.clientHeight / 2) + this.y3d * this.scale * pulse;
+
+            // Node color based on type and stats - more meaningful color coding
+            const id = document.documentElement.style.getPropertyValue('--primary').trim().replace('#', '');
+            const acc = document.documentElement.style.getPropertyValue('--accent').trim().replace('#', '');
+            const sec = document.documentElement.style.getPropertyValue('--secondary').trim().replace('#', '');
+
+            switch(this.type) {
+                case 'energy':
+                    this.colorHex = `#${id}`; // Primary (indigo) - Energy
+                    this.semanticValue = stats.energy_level || 0.5;
+                    break;
+                case 'valence':
+                    this.colorHex = `#${acc}`; // Accent (rose) - Mood/Valence
+                    this.semanticValue = stats.valence_level || 0.5;
+                    break;
+                case 'danceability':
+                    this.colorHex = `#${sec}`; // Secondary (teal) - Flow/Danceability
+                    this.semanticValue = stats.danceability_level || 0.5;
+                    break;
+                case 'tempo':
+                    const tempoPct = ((stats.tempo || 120) - 60) / 100; // Map 60-160 to 0-1
+                    this.colorHex = `#${id}${Math.floor(tempoPct * 159).toString(16).padStart(2, '0')}`; // Varying shade of indigo
+                    this.semanticValue = tempoPct;
+                    break;
+                default:
+                    this.colorHex = `#${id}`;
+                    this.semanticValue = 0.5;
+            }
         }
         draw(ctx, color, alpha) {
             const size = this.baseSize * this.scale;
-            ctx.beginPath();
-            ctx.fillStyle = color;
-            ctx.globalAlpha = alpha * (0.3 + (this.scale * 0.7));
-            ctx.arc(this.x, this.y, size, 0, Math.PI * 2);
-            ctx.fill();
-            
-            // Add a small glow to nodes
-            if (this.scale > 0.8) {
-                ctx.shadowBlur = 10 * this.scale;
-                ctx.shadowColor = color;
+
+            // Use type-specific color instead of uniform color
+            const nodeColor = this.colorHex || color;
+            const nodeAlpha = alpha * (0.3 + (this.scale * 0.7));
+
+            // Draw glow for hovered or prominent nodes
+            if (this.lastHover || this.scale > 0.8) {
+                ctx.beginPath();
+                ctx.fillStyle = nodeColor;
+                ctx.globalAlpha = nodeAlpha * 0.4;
+                ctx.shadowBlur = 15 * this.scale;
+                ctx.shadowColor = nodeColor;
+                ctx.arc(this.x, this.y, size * 2, 0, Math.PI * 2);
                 ctx.fill();
                 ctx.shadowBlur = 0;
             }
+
+            // Draw the actual node
+            ctx.beginPath();
+            ctx.fillStyle = nodeColor;
+            ctx.globalAlpha = nodeAlpha;
+            ctx.arc(this.x, this.y, size, 0, Math.PI * 2);
+            ctx.fill();
             ctx.globalAlpha = 1.0;
+        }
+
+        // Get hover state and tooltip data
+        getHoverState(mouseX, mouseY) {
+            const dist = Math.sqrt((mouseX - this.x)**2 + (mouseY - this.y)**2);
+            const hoverRadius = 15 / this.scale + 10;
+            const inHover = dist < hoverRadius;
+
+            if (inHover !== this.lastHover) {
+                this.lastHover = inHover;
+            }
+
+            return {
+                hovered: inHover,
+                radius: hoverRadius,
+                data: {
+                    id: `Node-${String(this.index).padStart(2, '0')}`,
+                    icon: this.getIcon(),
+                    type: this.type.toUpperCase(),
+                    value: Math.round(this.semanticValue * 100) + '%',
+                    details: this.getDetails()
+                }
+            };
+        }
+
+        getIcon() {
+            switch(this.type) {
+                case 'energy': return '⚡';
+                case 'valence': return '🌈';
+                case 'danceability': return '💃';
+                case 'tempo': return '⏱️';
+                default: return '🧠';
+            }
+        }
+
+        getDetails() {
+            switch(this.type) {
+                case 'energy': return 'Network agitation & vibration intensity';
+                case 'valence': return 'Mood resonance - positivity gradient';
+                case 'danceability': return 'Rhythmic flow & beat connection density';
+                case 'tempo': return 'Temporal frequency matching BPM';
+                default: return 'Neural trace signature';
+            }
         }
     }
 
     function lerp(a, b, t) { return a + (b - a) * t; }
 
     function renderUltraTerrain() {
+        if (terrainDisabled) return;
         const canvas = document.getElementById('vibe-canvas');
         if (!canvas) return;
         const ctx = canvas.getContext('2d');
         
         // Initialize nodes if needed
         if (terrainParticles.length === 0) {
-            terrainParticles = Array.from({ length: 40 }, () => new NeuralNode(canvas));
+            try {
+                terrainParticles = Array.from({ length: 40 }, (_, index) => new NeuralNode(canvas, index));
+            } catch (nodeInitErr) {
+                console.error("⚠️ Terrain initialization failed; disabling neural terrain renderer:", nodeInitErr);
+                terrainParticles = [];
+                terrainDisabled = true;
+                return;
+            }
         }
         
         function animate() {
@@ -1211,22 +1487,33 @@ document.addEventListener('DOMContentLoaded', () => {
                 node.update(currentVibe, beatFactor);
             });
 
-            // Draw Synapses (Connections)
+            // Draw Synapses (Connections) - type-aware coloring with better aesthetics
             const danceability = currentVibe.danceability_level || 0.5;
             const connectionDist = 150 * (0.5 + danceability);
-            
+
             ctx.lineWidth = 1;
             for (let i = 0; i < terrainParticles.length; i++) {
                 for (let j = i + 1; j < terrainParticles.length; j++) {
                     const p1 = terrainParticles[i];
                     const p2 = terrainParticles[j];
                     const d = Math.sqrt((p1.x - p2.x)**2 + (p1.y - p2.y)**2);
-                    
+
                     if (d < connectionDist) {
                         const alpha = (1 - (d / connectionDist)) * 0.3 * (0.5 + beatFactor);
+
+                        // Color connections based on node types for semantic meaning
+                        let connColor;
+                        if (p1.type === p2.type) {
+                            // Same type = pure color from that node
+                            connColor = p1.colorHex || baseColor;
+                        } else {
+                            // Different types = blend between their colors
+                            connColor = p1.colorHex || p2.colorHex || baseColor;
+                        }
+
                         ctx.beginPath();
-                        ctx.strokeStyle = baseColor;
-                        ctx.globalAlpha = alpha;
+                        ctx.strokeStyle = connColor;
+                        ctx.globalAlpha = alpha * 0.6; // Reduced opacity to reduce visual noise
                         ctx.moveTo(p1.x, p1.y);
                         ctx.lineTo(p2.x, p2.y);
                         ctx.stroke();
@@ -1269,10 +1556,28 @@ document.addEventListener('DOMContentLoaded', () => {
         animate();
     }
 
+    // Unified artifact rendering dispatcher
+    async function renderArtifact(type, data, elementId) {
+        if (ArtifactRegistrySystem) {
+            return await ArtifactRegistrySystem.renderArtifact(type, data, elementId);
+        } else {
+            console.warn(`No renderer found for artifact type: ${type}`);
+            return false;
+        }
+    }
+
     async function fetchLLMInsights(token) {
         const statusEl = document.getElementById('llm-status');
-        if (statusEl) statusEl.textContent = "SYNTHESIZING...";
+        const statusContainer = document.getElementById('llm-status-container');
+        const contentContainer = document.getElementById('llm-content-container');
+        const btn = document.getElementById('activate-llm-btn');
         
+        if (btn) btn.style.display = 'none';
+        if (statusContainer) statusContainer.style.display = 'flex';
+        if (contentContainer) contentContainer.style.display = 'grid';
+
+        if (statusEl) statusEl.textContent = "SYNTHESIZING...";
+
         try {
             // Fetch session intent and journal in parallel
             const [intentRes, journalRes] = await Promise.all([
@@ -1282,25 +1587,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
             if (intentRes.ok) {
                 const intentData = await intentRes.json();
-                const intentEl = document.getElementById('llm-intent');
-                if (intentEl) {
-                    intentEl.textContent = "";
-                    typeWriter(intentEl, intentData.intent || "Neural trace incomplete.");
-                }
-                const tagEl = document.getElementById('llm-classification-tag');
-                if (tagEl && intentData.classification) {
-                    tagEl.textContent = intentData.classification.toUpperCase();
-                    tagEl.classList.remove('hidden');
-                }
+                // Use artifact system to render session intent
+                await renderArtifact('session-intent', intentData, 'llm-intent');
+                // Also render classification tag as separate artifact
+                await renderArtifact('classification-ring', intentData, 'llm-classification-tag');
             }
 
             if (journalRes.ok) {
                 const journalData = await journalRes.json();
-                const journalEl = document.getElementById('llm-journal');
-                if (journalEl) {
-                    journalEl.textContent = "";
-                    typeWriter(journalEl, journalData.summary || "Unable to synthesize journal at this time.");
-                }
+                // Use artifact system to render neural journal
+                await renderArtifact('neural-journal', journalData, 'llm-journal');
             }
 
             if (statusEl) statusEl.textContent = "SYNCED";
@@ -1310,18 +1606,341 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    function typeWriter(element, text, speed = 20) {
-        element.classList.add('typing-cursor');
-        let i = 0;
-        function type() {
-            if (i < text.length) {
-                element.textContent += text.charAt(i);
-                i++;
-                setTimeout(type, speed);
-            } else {
-                element.classList.remove('typing-cursor');
-            }
+    /* === Song Flow Graph Implementation === */
+    let songFlowGraphData = null;
+    let currentScope = 'all';
+    let currentMode = 'balanced';
+    let currentPinnedNode = null;
+
+    function initSongFlowGraph() {
+        const scopeSelect = document.getElementById('scope-select');
+        const modeSelect = document.getElementById('mode-select');
+        const pinnedCard = document.getElementById('song-flow-pinned');
+        const pinnedClose = document.getElementById('pinned-close');
+        const canvas = document.getElementById('song-flow-canvas');
+
+        if (!scopeSelect || !modeSelect) return;
+
+        // Initialize graph with default scope/mode
+        fetchAndRenderSongFlowGraph();
+
+        // Direct listeners for more robust response
+        const onSelectChange = () => {
+             currentScope = scopeSelect.value;
+             currentMode = modeSelect.value;
+             console.log("Song Flow Control Hub Change:", {currentScope, currentMode});
+             fetchAndRenderSongFlowGraph();
+        };
+
+        scopeSelect.addEventListener('change', onSelectChange);
+        modeSelect.addEventListener('change', onSelectChange);
+
+        // Interactive listeners for the canvas
+        if (canvas) {
+            canvas.style.cursor = 'pointer';
+            canvas.addEventListener('mousemove', (e) => {
+                const rect = canvas.getBoundingClientRect();
+                const x = e.clientX - rect.left;
+                const y = e.clientY - rect.top;
+                
+                let found = false;
+                if (songFlowGraphData && songFlowGraphData._positions) {
+                    songFlowGraphData._positions.forEach((p, i) => {
+                        const dist = Math.hypot(p.x - x, p.y - y);
+                        if (dist < 12) {
+                            showSongTooltip(e, p, songFlowGraphData.nodes[i]);
+                            found = true;
+                        }
+                    });
+                }
+                if (!found) {
+                    const existing = document.querySelector('.song-flow-tooltip');
+                    if (existing) existing.remove();
+                }
+            });
+
+            canvas.addEventListener('click', (e) => {
+                const rect = canvas.getBoundingClientRect();
+                const x = e.clientX - rect.left;
+                const y = e.clientY - rect.top;
+                
+                if (songFlowGraphData && songFlowGraphData._positions) {
+                    songFlowGraphData._positions.forEach((p, i) => {
+                        const dist = Math.hypot(p.x - x, p.y - y);
+                        if (dist < 12) {
+                            showPinnedPanel(songFlowGraphData.nodes[i]);
+                        }
+                    });
+                }
+            });
+            
+            canvas.addEventListener('mouseleave', () => {
+                const existing = document.querySelector('.song-flow-tooltip');
+                if (existing) existing.remove();
+            });
+
+            // Re-render on resize to keep dimensions clean
+            window.addEventListener('resize', () => {
+                if (songFlowGraphData) renderSongFlowCanvas(canvas, songFlowGraphData);
+            });
         }
-        type();
+
+        // Pinned panel handler
+        if (pinnedCard && pinnedClose) {
+            pinnedClose.addEventListener('click', () => {
+                hidePinnedPanel();
+            });
+        }
     }
+
+    async function fetchAndRenderSongFlowGraph() {
+        const token = localStorage.getItem('spotify_token');
+        if (!token) return;
+
+        try {
+            const resp = await fetch(`/api/v1/analytics/song-flow?token=${encodeURIComponent(token)}&scope=${currentScope}&mode=${currentMode}`);
+            if (!resp.ok) throw new Error("Failed to fetch song flow");
+
+            const data = await resp.json();
+            songFlowGraphData = data;
+            const canvas = document.getElementById('song-flow-canvas');
+            if (canvas) {
+                renderSongFlowCanvas(canvas, data);
+            }
+        } catch (e) {
+            console.error("Song flow graph error:", e);
+        }
+    }
+
+    function renderSongFlowCanvas(canvas, graphData) {
+        const ctx = canvas.getContext('2d');
+        const dpr = window.devicePixelRatio || 1;
+        
+        // Use clientRect for more reliable dimensions
+        const rect = canvas.getBoundingClientRect();
+        const width = rect.width || 400;
+        const height = rect.height || 300;
+
+        canvas.width = width * dpr;
+        canvas.height = height * dpr;
+        ctx.scale(dpr, dpr);
+
+        const primaryColor = getComputedStyle(document.documentElement).getPropertyValue('--primary').trim() || '#818cf8';
+
+        // Clear and draw background
+        ctx.fillStyle = 'rgba(0,0,0,0.2)';
+        ctx.fillRect(0, 0, width, height);
+
+        const nodes = graphData.nodes || [];
+        const edges = (graphData.edges || []).map(e => ({...e, score: parseFloat(e.score)}));
+
+        if (nodes.length === 0) {
+            ctx.fillStyle = 'rgba(255,255,255,0.3)';
+            ctx.font = '14px Outfit';
+            ctx.textAlign = 'center';
+            ctx.fillText('No songs available for this scope', width / 2, height / 2);
+            return;
+        }
+
+        const sessions = graphData.sessions || [];
+        const maxSession = sessions.reduce((m, s) => Math.max(m, s.session_id), 0);
+        const minSession = sessions.reduce((m, s) => Math.min(m, s.session_id), maxSession) || 1;
+        const sessionCount = Math.max(1, maxSession - minSession + 1);
+
+        const sessionXOffsets = {};
+        if (sessionCount > 1) {
+            for (let i = minSession; i <= maxSession; i++) {
+                sessionXOffsets[i] = ((i - minSession) * (width * 0.7)) / (sessionCount - 1);
+            }
+        } else {
+            sessionXOffsets[maxSession || 1] = width * 0.35;
+        }
+
+        // Organic "Spiral Timeline" Layout instead of rigid grid
+        const positions = nodes.map((n, i) => {
+            const progress = i / nodes.length;
+            const sessionOffset = (n.session_id % 5) * 40; // Grouping sessions slightly
+            
+            // X flows primarily with time
+            const baseX = width * 0.1 + progress * (width * 0.8);
+            
+            // Y uses a sine wave + jitter + valence/energy influence for an organic feel
+            const organicY = height / 2 + (Math.sin(i * 0.8) * 50) + (Math.cos(progress * 10) * 30);
+            
+            // Final adjustments
+            const jX = (Math.sin(i * 12.3) * 20);
+            const jY = (Math.cos(i * 45.6) * 20);
+            
+            return {
+                x: baseX + jX,
+                y: organicY + jY + sessionOffset - 100 // Center vertically
+            };
+        });
+
+        // deep space background
+        ctx.fillStyle = '#0a0a0c';
+        ctx.fillRect(0, 0, width, height);
+        
+        // faint background stars
+        for (let j = 0; j < 60; j++) {
+            const sx = (Math.abs(Math.sin(j * 123.4)) * width);
+            const sy = (Math.abs(Math.cos(j * 567.8)) * height);
+            ctx.fillStyle = 'rgba(255,255,255,0.08)';
+            ctx.beginPath(); ctx.arc(sx, sy, 0.6, 0, Math.PI * 2); ctx.fill();
+        }
+
+        // Draw edges (Constellation paths)
+        edges.forEach((edge, idx) => {
+            const sIdx = parseInt(edge.source.replace('song_', ''));
+            const tIdx = parseInt(edge.target.replace('song_', ''));
+            const p1 = positions[sIdx];
+            const p2 = positions[tIdx];
+            if (!p1 || !p2) return;
+
+            const isSeq = edge.type === 'sequence';
+            const opacity = isSeq ? 0.25 : 0.08;
+            const color = isSeq ? '#818cf8' : '#f43f5e';
+
+            // Create a gradient for the edge to make it look more premium
+            const grad = ctx.createLinearGradient(p1.x, p1.y, p2.x, p2.y);
+            grad.addColorStop(0, hexToRGBA(color, opacity));
+            grad.addColorStop(0.5, hexToRGBA(color, opacity * 0.4));
+            grad.addColorStop(1, hexToRGBA(color, opacity));
+
+            ctx.beginPath();
+            ctx.strokeStyle = grad;
+            ctx.globalAlpha = 1.0; // Use gradient alpha instead
+            ctx.lineWidth = isSeq ? 1.5 : 0.8;
+
+            // Curved quadratic path for organic constellation look
+            ctx.moveTo(p1.x, p1.y);
+            // More controlled curvature
+            const cpX = (p1.x + p2.x) / 2 + (Math.sin(idx * 0.7) * 40);
+            const cpY = (p1.y + p2.y) / 2 + (Math.cos(idx * 0.7) * 40);
+            ctx.quadraticCurveTo(cpX, cpY, p2.x, p2.y);
+            
+            ctx.stroke();
+            
+            // Add a subtle glow for sequence edges
+            if (isSeq) {
+                ctx.globalAlpha = 0.1;
+                ctx.lineWidth = 3;
+                ctx.stroke();
+            }
+            ctx.globalAlpha = 1.0;
+        });
+
+        // Draw nodes (Glowing Stars)
+        positions.forEach((p, i) => {
+            const node = nodes[i];
+            if (!node) return;
+
+            const valence = node.valence || 0.5;
+            const energy = node.energy || 0.5;
+            
+            // Stellar colors
+            let starColor = '#ffffff';
+            let glowColor = '#818cf8';
+            if (valence > 0.6) glowColor = '#f43f5e';
+            else if (energy > 0.6) glowColor = '#fbbf24'; // Amber for high energy stars
+            else if (node.danceability > 0.6) glowColor = '#2dd4bf';
+
+            const radius = 1.5 + (node.energy || 0.5) * 2.5;
+
+            // Bloom/Glow
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = glowColor;
+            ctx.beginPath();
+            ctx.fillStyle = starColor;
+            ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.shadowBlur = 0;
+
+            // Diffraction Spike (Only for some stars to keep it clean)
+            if (i % 4 === 0) {
+                ctx.beginPath();
+                ctx.strokeStyle = glowColor;
+                ctx.globalAlpha = 0.4;
+                ctx.lineWidth = 0.4;
+                const spike = radius * 5;
+                ctx.moveTo(p.x - spike, p.y); ctx.lineTo(p.x + spike, p.y);
+                ctx.moveTo(p.x, p.y - spike); ctx.lineTo(p.x, p.y + spike);
+                ctx.stroke();
+                ctx.globalAlpha = 1.0;
+            }
+
+            // Minimal label (alternating to avoid overlap)
+            if (i % 4 === 0) {
+                ctx.fillStyle = 'rgba(255,255,255,0.35)';
+                ctx.font = '700 8px Outfit';
+                ctx.textAlign = 'center';
+                const yOff = (i % 8 === 0) ? -radius - 10 : radius + 15;
+                ctx.fillText(node.track_name.toUpperCase(), p.x, p.y + yOff);
+            }
+        });
+
+        // Store node positions for hover detection
+        songFlowGraphData._positions = positions;
+    }
+
+    function showSongTooltip(e, position, node) {
+        const existing = document.querySelector('.song-flow-tooltip');
+        if (existing) existing.remove();
+
+        const tooltip = document.createElement('div');
+        tooltip.className = 'song-flow-tooltip visible';
+        tooltip.style.left = `${e.clientX + 15}px`;
+        tooltip.style.top = `${e.clientY - 10}px`;
+
+        const sentiment = node.valence > 0.6 ? "UPLIFTING" : node.valence < 0.4 ? "MELANCHOLIC" : "NEUTRAL RESONANCE";
+
+        tooltip.innerHTML = `
+            <div class="tooltip-song" style="font-weight: 800; color: var(--primary);">${node.track_name}</div>
+            <div class="tooltip-artist" style="opacity: 0.7; font-size: 0.8rem;">${node.artist}</div>
+            <div class="tooltip-sentiment" style="margin-top: 5px; font-size: 0.7rem; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 4px;">
+                <span style="color: var(--secondary);">CORE:</span> ${sentiment} • NODE ${parseInt(node.id.replace('song_', '')) + 1}
+            </div>
+        `;
+
+        document.body.appendChild(tooltip);
+    }
+
+    function showPinnedPanel(node) {
+        const pinnedCard = document.getElementById('song-flow-pinned');
+        const details = document.getElementById('pinned-details');
+        if (!pinnedCard || !details) return;
+
+        currentPinnedNode = node;
+        
+        const moodLabel = ['SOMBER','SUBTLE','UPLIFTING'][Math.round(node.valence * 2)];
+        
+        details.innerHTML = `
+            <div class="song-detail-track" style="font-size: 1.2rem; font-weight: 800; color: var(--primary);">${node.track_name}</div>
+            <div class="song-detail-artist" style="font-size: 0.9rem; opacity: 0.8; margin-bottom: 12px;">${node.artist}</div>
+            <div class="song-detail-meta" style="font-size: 0.75rem; letter-spacing: 1px; opacity: 0.6; margin-bottom: 8px;">
+                SESSION BLOCK ${node.session_id || 1} • TEMPORAL INDEX ${parseInt(node.id.replace('song_', '')) + 1}
+            </div>
+            <div class="song-detail-meta" style="display: flex; gap: 15px; background: rgba(255,255,255,0.05); padding: 8px; border-radius: 4px;">
+                <div><span style="opacity:0.5; font-size: 0.6rem; display: block;">AGITATION</span> ${(node.energy * 100).toFixed(0)}%</div>
+                <div><span style="opacity:0.5; font-size: 0.6rem; display: block;">RESONANCE</span> ${moodLabel}</div>
+                <div><span style="opacity:0.5; font-size: 0.6rem; display: block;">BPM SYNC</span> ${Math.round(node.tempo_norm * 100 + 60)}</div>
+            </div>
+        `;
+
+        pinnedCard.classList.add('visible');
+        pinnedCard.classList.remove('hidden');
+    }
+
+    function hidePinnedPanel() {
+        const pinnedCard = document.getElementById('song-flow-pinned');
+        if (pinnedCard) {
+            pinnedCard.classList.remove('visible');
+            pinnedCard.classList.add('hidden');
+        }
+        currentPinnedNode = null;
+    }
+
+    // Initialize on DOM load
+    initSongFlowGraph();
+
 });

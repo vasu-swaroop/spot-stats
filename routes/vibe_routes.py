@@ -1,7 +1,7 @@
 """Vibe profiling routes - /api/v1/vibe/current endpoint."""
 
 from fastapi import HTTPException
-from typing import Optional, List, Dict, Any
+from typing import List, Dict, Any
 import random
 import sqlite3
 import json
@@ -34,16 +34,16 @@ def get_router():
             try:
                 all_tracks = []
 
-                # Fetch recent tracks from live API
-                recent_data = sp.current_user_recently_played(limit=50)
-                if recent_data and 'items' in recent_data:
-                    all_tracks.extend(recent_data['items'])
+                # Fetch recent tracks using cached service method
+                recent_data_items = spotify_service.fetch_recent_tracks(sp, limit=50)
+                if recent_data_items:
+                    all_tracks.extend(recent_data_items)
 
-                # Add top tracks from all time ranges
+                # Add top tracks from all time ranges using cached service methods
                 for sp_range in ["short_term", "medium_term", "long_term"]:
-                    top_data = sp.current_user_top_tracks(limit=50, time_range=sp_range)
-                    if top_data and 'items' in top_data:
-                        all_tracks.extend(top_data['items'])
+                    top_items = spotify_service.fetch_top_tracks(sp, limit=50, time_range=sp_range)
+                    if top_items:
+                        all_tracks.extend(top_items)
 
                 # Add saved tracks
                 saved = spotify_service.fetch_saved_tracks(sp, limit=150)
@@ -52,16 +52,18 @@ def get_router():
 
                 # Get long-term top artists
                 top_artist_ids = set()
-                long_term_artists = sp.current_user_top_artists(limit=50, time_range="long_term")
-                if long_term_artists and 'items' in long_term_artists:
-                    top_artist_ids = {a['id'] for a in long_term_artists['items']}
+                long_term_artists = spotify_service.fetch_top_artists(sp, limit=50, time_range="long_term")
+                if long_term_artists:
+                    top_artist_ids = {a['id'] for a in long_term_artists}
 
-                # Load historical data if needed
+                # Load historical data if needed (Owner only)
                 historical_raw = []
-                if time_range == "long" or refresh:
+                if (time_range == "long" or refresh) and spotify_service.is_owner(token):
                     historical_raw = spotify_service.load_historical_data()
                     if len(historical_raw) > 5000:
                         historical_raw = random.sample(historical_raw, 5000)
+                elif time_range == "long" or refresh:
+                    print("ℹ️ VIBE: Restricting historical data for non-owner user.")
 
                 # Deduplicate tracks
                 unique_tracks = {}

@@ -5,6 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Spotify Vibe Analyzer | The Ultimate Music Insight</title>
     <link rel="stylesheet" href="/static/css/style.css">
+    <link rel="stylesheet" href="/static/css/artifacts.css">
+    <link rel="stylesheet" href="/static/css/neural-artifacts.css">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&display=swap" rel="stylesheet">
@@ -57,11 +59,16 @@
                     <span class="status-dot"></span>
                     <span class="status-label">NEURAL LINK ACTIVE</span>
                 </div>
+                <div id="user-profile" class="user-profile hidden">
+                    <img id="user-avatar" class="user-avatar" src="" alt="User Avatar">
+                    <span id="user-name" class="user-name"></span>
+                </div>
                 <button id="refresh-btn" class="icon-btn hidden" title="Refresh Data">
                     <svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
                 </button>
             </div>
             <p class="tagline">Acoustic Intelligence & Emotional Correlation</p>
+            <div style="margin-top:8px;"><a href="/radio.html" style="display:inline-flex;align-items:center;gap:6px;padding:6px 16px;border-radius:20px;background:rgba(29,185,84,0.12);border:1px solid rgba(29,185,84,0.3);color:#1db954;font-size:0.78rem;font-weight:600;text-decoration:none;">🎙 Open Radio</a></div>
         </header>
 
 
@@ -146,48 +153,33 @@
                         <canvas id="vibe-radar"></canvas>
                     </div>
                 </div>
-                <div class="viz-card reveal">
-                    <span class="label">Neural Vibe Pulse (Synaptic Flow)</span>
-                    <canvas id="vibe-canvas"></canvas>
-                    <div class="terrain-legend">
-                        <div class="legend-item" title="Network of neural nodes"><span class="dot" style="background: var(--text);"></span> <strong>Nodes:</strong> Neural Traces</div>
-                        <div class="legend-item" title="Agitation based on Energy"><span class="dot" style="background: var(--primary);"></span> <strong>Pulse:</strong> Energy</div>
-                        <div class="legend-item" title="Color shift based on Mood"><span class="dot" style="background: var(--accent);"></span> <strong>Aura:</strong> Positivity</div>
-                        <div class="legend-item" title="Connection density based on Danceability"><span class="dot" style="background: #fff;"></span> <strong>Synapses:</strong> Flow</div>
+                <div class="viz-card reveal" id="vibe-pulse-card">
+                    <h2>Song Flow Graph (Feelings Over Time)</h2>
+                    
+                    <!-- Controls row -->
+                    <div class="song-flow-controls" style="display: flex; gap: 10px; margin-bottom: 15px;">
+                        <select id="scope-select" class="graph-select" style="background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); color: white; padding: 5px 10px; border-radius: 8px; cursor: pointer;">
+                            <option value="all" selected>All Loaded</option>
+                            <option value="7_days">Last 7 Days</option>
+                            <option value="today">Today</option>
+                        </select>
+                        <select id="mode-select" class="graph-select" style="background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); color: white; padding: 5px 10px; border-radius: 8px; cursor: pointer;">
+                            <option value="balanced" selected>Balanced Mode</option>
+                            <option value="time-first">Timeline Focus</option>
+                            <option value="feeling-first">Feeling Focus</option>
+                        </select>
                     </div>
                     
-                    <div id="decoding-the-landscape">
-                        <h3>Decoding the Neural Pulse</h3>
-                        <div class="decoder-grid">
-                            <div class="decoder-item">
-                                <span class="icon">🧠</span>
-                                <div>
-                                    <strong>Neural Agitation</strong>
-                                    <p>Driven by <strong>Energy</strong>High energy causes the network to vibrate and expand violently.</p>
-                                </div>
-                            </div>
-                            <div class="decoder-item">
-                                <span class="icon">🌈</span>
-                                <div>
-                                    <strong>Aura Resonance</strong>
-                                    <p>Driven by <strong>Valence (Mood)</strong>Joyful music creates a warm, golden aura; melancholic tracks shift it to deep violet.</p>
-                                </div>
-                            </div>
-                            <div class="decoder-item">
-                                <span class="icon">⚡</span>
-                                <div>
-                                    <strong>Synaptic Density</strong>
-                                    <p>Driven by <strong>Danceability</strong>Rhythmic tracks create more complex, inter-connected synaptic links between nodes.</p>
-                                </div>
-                            </div>
-                            <div class="decoder-item">
-                                <span class="icon">⏳</span>
-                                <div>
-                                    <strong>Temporal Frequency</strong>
-                                    <p>Driven by <strong>Tempo</strong>The entire network pulses in sync with your average BPM.</p>
-                                </div>
-                            </div>
-                        </div>
+                    <!-- Graph canvas -->
+                    <div class="song-flow-canvas-container">
+                        <canvas id="song-flow-canvas" width="400" height="300"></canvas>
+                    </div>
+                    
+                    <!-- Pinned details panel -->
+                    <div id="song-flow-pinned" class="song-flow-pinned hidden">
+                        <h3>Song Details</h3>
+                        <div id="pinned-details"></div>
+                        <button id="pinned-close" class="time-btn">Close</button>
                     </div>
                 </div>
             </div>
@@ -260,21 +252,21 @@
             <div id="llm-insights-section" class="viz-card reveal" style="grid-column: 1/-1; background: linear-gradient(135deg, rgba(129, 140, 248, 0.1), rgba(45, 212, 191, 0.1)); border: 1px solid rgba(129, 140, 248, 0.3);">
                 <div class="card-header">
                     <span class="label">Neural Cognition (AI Insights)</span>
-                    <div class="ai-status">
-                        <span class="ai-pulse"></span>
-                        <span id="llm-status">READY</span>
+                    <div style="display: flex; gap: 10px; align-items: center;">
+                        <button id="activate-llm-btn" class="time-btn" style="padding: 4px 12px; font-size: 0.8rem; background: rgba(129, 140, 248, 0.2); border-color: rgba(129, 140, 248, 0.5);">Activate AI Pulse</button>
+                        <div class="ai-status" id="llm-status-container" style="display: none;">
+                            <span class="ai-pulse"></span>
+                            <span id="llm-status" data-async-status="">READY</span>
+                        </div>
                     </div>
                 </div>
-                <div class="llm-content">
-                    <div class="llm-block">
-                        <h3>Current Session Intent</h3>
-                        <p id="llm-intent" class="typing-text">Awaiting neural trace...</p>
-                        <div id="llm-classification-tag" class="trait-tag hidden"></div>
-                    </div>
-                    <div class="llm-block">
-                        <h3>Neural Journal</h3>
-                        <p id="llm-journal" class="typing-text">Synthesizing listening history...</p>
-                    </div>
+                <!-- Enhanced Visual Cards for LLM Outputs - rendered by artifact system -->
+                <div class="llm-content artifact-columns" id="llm-content-container" style="display: none; gap: 16px; margin-top: 16px;">
+                    <!-- Session Intent Card -->
+                    <div id="llm-intent" data-artifact-target data-artifact-type="session-intent"></div>
+
+                    <!-- Neural Journal Card -->
+                    <div id="llm-journal" data-artifact-target data-artifact-type="neural-journal"></div>
                 </div>
             </div>
 
@@ -287,6 +279,9 @@
                     <!-- Traits will be injected here -->
                 </div>
             </div>
+
+            <!-- Demo Artifact Card - shows extensibility of system -->
+            <div id="insights-card-demo" data-artifact-target data-artifact-type="summary-insights-card"></div>
 
             <div class="data-lists-grid">
                 <div class="list-card viz-card reveal">
@@ -330,6 +325,13 @@
         </section>
     </main>
 
-    <script src="/static/js/app.js?v=4"></script>
+    <!-- Artifact System Plugins -->
+    <script src="/static/js/artifact-system.js"></script>
+    <script src="/static/js/intent-artifact.js"></script>
+    <script src="/static/js/journal-artifact.js"></script>
+    <script src="/static/js/insights-card.js"></script> <!-- Demo artifact -->
+    <script src="/static/js/neural-artifacts.js"></script>
+    <!-- Core App Logic -->
+    <script src="/static/js/app.js?v=6"></script>
 </body>
 </html>
