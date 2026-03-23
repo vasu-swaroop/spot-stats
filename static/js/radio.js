@@ -59,6 +59,11 @@ function bindUI() {
     if (e.key === 'Enter') loadSearchSuggestions(e.target.value);
   });
 
+  // Now Playing Feedback
+  document.querySelectorAll('.np-fb-btn').forEach(btn => {
+    btn.addEventListener('click', () => sendFeedback(btn.dataset.type, currentTrack, btn));
+  });
+
   // Auto-queue toggle
   document.getElementById('btn-auto-queue-toggle').addEventListener('click', () => {
     autoQueue = !autoQueue;
@@ -339,7 +344,8 @@ function renderQueue() {
 async function sendFeedback(type, track, btnElement) {
   if (!sessionId || !track) return;
 
-  btnElement?.classList.add('qi-fb-btn--active');
+  const isActiveClass = btnElement?.classList.contains('np-fb-btn') ? 'np-fb-btn--active' : 'qi-fb-btn--active';
+  btnElement?.classList.add(isActiveClass);
 
   try {
     const resp = await API.feedback(sessionId, token, {
@@ -372,7 +378,8 @@ async function sendFeedback(type, track, btnElement) {
   } catch (e) {
     showToast(`⚠ Feedback failed: ${e.message}`, true);
   } finally {
-    setTimeout(() => btnElement?.classList.remove('qi-fb-btn--active'), 800);
+    const isActiveClass = btnElement?.classList.contains('np-fb-btn') ? 'np-fb-btn--active' : 'qi-fb-btn--active';
+    setTimeout(() => btnElement?.classList.remove(isActiveClass), 800);
   }
 }
 

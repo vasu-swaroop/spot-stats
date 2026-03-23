@@ -145,6 +145,24 @@
     .qi-fb-btn.cyan:hover    { border-color: var(--accent3); background: rgba(6,182,212,0.1); }
     .qi-fb-btn.amber:hover   { border-color: var(--warn); background: rgba(245,158,11,0.1); }
 
+    /* ── Now Playing feedback ── */
+    .np-feedback-bar {
+      display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px;
+      padding-top: 15px; border-top: 1px solid rgba(255,255,255,0.1);
+    }
+    .np-fb-btn {
+      display: flex; align-items: center; justify-content: center;
+      gap: 6px; padding: 8px 14px; border-radius: 20px; border: 1px solid var(--border);
+      background: rgba(255,255,255,0.05); color: var(--text);
+      font-size: 13px; font-weight: 500; cursor: pointer; transition: all .2s;
+    }
+    .np-fb-btn:hover { border-color: var(--accent); background: rgba(29,185,84,0.1); transform: translateY(-1px); }
+    .np-fb-btn--active { background: rgba(29,185,84,0.2) !important; border-color: var(--accent) !important; box-shadow: var(--glow-g); }
+    .np-fb-btn.purple:hover  { border-color: var(--accent2); background: rgba(124,58,237,0.1); }
+    .np-fb-btn.danger:hover  { border-color: var(--danger); background: rgba(239,68,68,0.1); }
+    .np-fb-btn.cyan:hover    { border-color: var(--accent3); background: rgba(6,182,212,0.1); }
+    .np-fb-btn.amber:hover   { border-color: var(--warn); background: rgba(245,158,11,0.1); }
+
     /* ── Spotify controls bar ── */
     .control-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
     .ctrl-btn {
@@ -346,14 +364,26 @@
     <section>
       <div class="card-title">Now Playing</div>
       <div id="now-playing">
-        <div class="now-playing-card">
-          <img class="np-art" src="" alt="">
-          <div class="np-meta">
-            <div class="np-label">🎙 Radio</div>
-            <div class="np-title">—</div>
-            <div class="np-artist">—</div>
-            <div class="np-album">—</div>
-            <a class="np-open-spotify" href="#" target="_blank">▶ Open in Spotify</a>
+        <div class="now-playing-card" style="flex-direction: column; align-items: stretch; gap: 0;">
+          <div style="display: flex; align-items: center; gap: 20px;">
+            <img class="np-art" src="" alt="">
+            <div class="np-meta">
+              <div class="np-label">🎙 Radio</div>
+              <div class="np-title">—</div>
+              <div class="np-artist">—</div>
+              <div class="np-album">—</div>
+              <a class="np-open-spotify" href="#" target="_blank">▶ Open in Spotify</a>
+            </div>
+          </div>
+          
+          <div class="np-feedback-bar">
+            <button class="np-fb-btn" data-type="more_like_track" title="More Like This">👍 More Like This</button>
+            <button class="np-fb-btn purple" data-type="more_like_artist" title="More Artist">🎤 Artist</button>
+            <button class="np-fb-btn danger" data-type="less_like_this" title="Less Like This">👎 Less</button>
+            <button class="np-fb-btn cyan" data-type="vibe_energetic" title="Energetic">⚡ Energetic</button>
+            <button class="np-fb-btn cyan" data-type="vibe_chill" title="Chill">😌 Chill</button>
+            <button class="np-fb-btn amber" data-type="vibe_happy" title="Happy">😊 Upbeat</button>
+            <button class="np-fb-btn amber" data-type="vibe_sad" title="Melancholic">🌧 Melancholic</button>
           </div>
         </div>
       </div>
