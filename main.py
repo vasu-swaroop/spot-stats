@@ -66,4 +66,5 @@ app.include_router(radio_router(), prefix="")
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run(app, host="0.0.0.0", port=int(os.getenv("PORT", "5000")))
+    # Enable reload=True for development to ensure changes are picked up
+    uvicorn.run("main:app", host="0.0.0.0", port=int(os.getenv("PORT", "5000")), reload=True)
