@@ -36,13 +36,10 @@ class LLMService:
 
         elif backend == "openai":
             self.backend = "openai"
-            self.base_url = (
-                base_url
-                or os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1")
+            self.base_url = base_url or os.getenv(
+                "OPENAI_BASE_URL", "https://api.openai.com/v1"
             )
-            self.model = model or os.getenv(
-                "OPENAI_MODEL", "gpt-4o-mini"
-            )
+            self.model = model or os.getenv("OPENAI_MODEL", "gpt-4o-mini")
             self.api_key = os.getenv("OPENAI_API_KEY")
             if not self.api_key:
                 raise ValueError(
@@ -51,7 +48,9 @@ class LLMService:
             self.api_url = f"{self.base_url}/chat/completions"
             self.ollama_mode = False
         else:
-            raise ValueError(f"Unsupported LLM_BACKEND: {backend}. Use 'ollama' or 'openai'.")
+            raise ValueError(
+                f"Unsupported LLM_BACKEND: {backend}. Use 'ollama' or 'openai'."
+            )
 
         self.use_json_mode = use_json_mode
         self.temperature = temperature
@@ -84,7 +83,10 @@ class LLMService:
                 return await self._generate_openai(prompt, system_prompt, options)
         except Exception as e:
             print(f"❌ LLM Error: {e}")
-            return {"response": f"Error: Unable to reach LLM backend. Details: {str(e)}", "error": str(e)}
+            import logging
+
+            logging.exception("LLM service error")
+            raise Exception(f"LLM service unavailable: {type(e).__name__}: {str(e)}")
 
     async def _generate_ollama(
         self,
@@ -104,10 +106,10 @@ class LLMService:
         if self.use_json_mode:
             # Add explicit instruction for JSON output
             system_instruction = system_prompt or ""
-            if not any(kw in system_instruction.lower() for kw in ["json", "return json"]):
-                system_instruction += (
-                    "\n\nIMPORTANT: Respond ONLY with valid JSON, no markdown fencing, no explanations."
-                )
+            if not any(
+                kw in system_instruction.lower() for kw in ["json", "return json"]
+            ):
+                system_instruction += "\n\nIMPORTANT: Respond ONLY with valid JSON, no markdown fencing, no explanations."
             payload["system"] = system_instruction
 
         try:
@@ -123,7 +125,9 @@ class LLMService:
         except httpx.TimeoutException:
             raise TimeoutError("LLM request timed out (120s)")
         except httpx.HTTPStatusError as e:
-            raise RuntimeError(f"LLM API error: {e.response.status_code} - {e.response.text}")
+            raise RuntimeError(
+                f"LLM API error: {e.response.status_code} - {e.response.text}"
+            )
 
     async def _generate_openai(
         self,
@@ -162,7 +166,9 @@ class LLMService:
         except httpx.TimeoutException:
             raise TimeoutError("LLM request timed out (120s)")
         except httpx.HTTPStatusError as e:
-            raise RuntimeError(f"OpenAI API error: {e.response.status_code} - {e.response.text}")
+            raise RuntimeError(
+                f"OpenAI API error: {e.response.status_code} - {e.response.text}"
+            )
 
     async def generate_stream(
         self,
@@ -177,7 +183,9 @@ class LLMService:
         For OpenAI, use non-streaming version.
         """
         if not self.ollama_mode:
-            print("⚠️ Streaming only supported for Ollama backend. Use generate() for OpenAI.")
+            print(
+                "⚠️ Streaming only supported for Ollama backend. Use generate() for OpenAI."
+            )
             async for chunk in self.generate(prompt, system_prompt, options):
                 yield chunk["response"] if isinstance(chunk, dict) else chunk
             return
@@ -192,7 +200,9 @@ class LLMService:
 
         try:
             async with httpx.AsyncClient(timeout=120.0) as client:
-                async with client.stream("POST", self.api_url, json=payload) as response:
+                async with client.stream(
+                    "POST", self.api_url, json=payload
+                ) as response:
                     response.raise_for_status()
                     async for line in response.aiter_lines():
                         if line:

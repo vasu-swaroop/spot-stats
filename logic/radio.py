@@ -17,27 +17,28 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 # Constants
 # ---------------------------------------------------------------------------
 
-QUEUE_SIZE = 20           # Target queue length
-REFILL_THRESHOLD = 5      # Refill when queue drops below this
-MAX_SEEDS = 5             # Spotify API hard limit for total seeds per call
-MAX_SEED_TRACKS = 3       # Max seed_tracks slots (leave room for artists/genres)
-MAX_SEED_ARTISTS = 3      # Max seed_artists slots
-FEATURE_STEP = 0.15       # How much to shift audio features per vibe feedback
+QUEUE_SIZE = 20  # Target queue length
+REFILL_THRESHOLD = 5  # Refill when queue drops below this
+MAX_SEEDS = 5  # Spotify API hard limit for total seeds per call
+MAX_SEED_TRACKS = 3  # Max seed_tracks slots (leave room for artists/genres)
+MAX_SEED_ARTISTS = 3  # Max seed_artists slots
+FEATURE_STEP = 0.15  # How much to shift audio features per vibe feedback
 FEATURE_MIN = 0.0
 FEATURE_MAX = 1.0
-TEMPO_STEP = 15.0         # BPM shift per energetic/chill feedback
+TEMPO_STEP = 15.0  # BPM shift per energetic/chill feedback
 
 
 # ---------------------------------------------------------------------------
 # State
 # ---------------------------------------------------------------------------
 
+
 @dataclass
 class RadioState:
     session_id: str = field(default_factory=lambda: str(uuid.uuid4()))
 
     # Ordered lists (most recent = most influence); deduped on add
-    seed_tracks: List[str] = field(default_factory=list)   # track IDs
+    seed_tracks: List[str] = field(default_factory=list)  # track IDs
     seed_artists: List[str] = field(default_factory=list)  # artist IDs
 
     # Track/artist names for display (id -> name)
@@ -66,25 +67,25 @@ class RadioState:
 
     # Running Mean of served tracks features
     running_mean: Dict[str, float] = field(default_factory=dict)
-    
+
     def to_dict(self) -> Dict[str, Any]:
         """Convert state to a JSON-serializable dict."""
         d = self.__dict__.copy()
         # Convert sets to lists for JSON
-        d['liked_tracks'] = list(self.liked_tracks)
-        d['disliked_tracks'] = list(self.disliked_tracks)
-        d['disliked_artists'] = list(self.disliked_artists)
-        d['served_track_ids'] = list(self.served_track_ids)
+        d["liked_tracks"] = list(self.liked_tracks)
+        d["disliked_tracks"] = list(self.disliked_tracks)
+        d["disliked_artists"] = list(self.disliked_artists)
+        d["served_track_ids"] = list(self.served_track_ids)
         return d
 
     @classmethod
     def from_dict(cls, d: Dict[str, Any]) -> RadioState:
         """Hydrate state from a dict. Handles set reconversion."""
         d = d.copy()
-        d['liked_tracks'] = set(d.get('liked_tracks', []))
-        d['disliked_tracks'] = set(d.get('disliked_tracks', []))
-        d['disliked_artists'] = set(d.get('disliked_artists', []))
-        d['served_track_ids'] = set(d.get('served_track_ids', []))
+        d["liked_tracks"] = set(d.get("liked_tracks", []))
+        d["disliked_tracks"] = set(d.get("disliked_tracks", []))
+        d["disliked_artists"] = set(d.get("disliked_artists", []))
+        d["served_track_ids"] = set(d.get("served_track_ids", []))
         return cls(**d)
 
     def to_summary(self) -> Dict[str, Any]:
@@ -106,6 +107,7 @@ class RadioState:
 # ---------------------------------------------------------------------------
 # Engine
 # ---------------------------------------------------------------------------
+
 
 class RadioEngine:
     """Core recommendation and feedback logic for the interactive radio."""
@@ -138,9 +140,13 @@ class RadioEngine:
         if track_id:
             import sqlite3
             import json
+
             try:
                 with sqlite3.connect(spotify_service.db_path) as conn:
-                    row = conn.execute("SELECT features_json FROM audio_features WHERE track_id = ?", (track_id,)).fetchone()
+                    row = conn.execute(
+                        "SELECT features_json FROM audio_features WHERE track_id = ?",
+                        (track_id,),
+                    ).fetchone()
                     if row:
                         features = json.loads(row[0])
             except Exception:
@@ -165,16 +171,22 @@ class RadioEngine:
                     setattr(state, attr, self._clamp(curr + beta * direction))
 
         if feedback == "more_like_track":
-            state.seed_tracks = self._prepend_unique(state.seed_tracks, track_id, max_len=MAX_SEED_TRACKS)
+            state.seed_tracks = self._prepend_unique(
+                state.seed_tracks, track_id, max_len=MAX_SEED_TRACKS
+            )
             if artist_id and artist_id not in state.disliked_artists:
-                state.seed_artists = self._prepend_unique(state.seed_artists, artist_id, max_len=MAX_SEED_ARTISTS)
+                state.seed_artists = self._prepend_unique(
+                    state.seed_artists, artist_id, max_len=MAX_SEED_ARTISTS
+                )
             state.liked_tracks.add(track_id)
             # Pull target vector toward track
             for f in ["energy", "valence", "danceability", "tempo"]:
                 pull_feature(f, alpha=0.3)
 
         elif feedback == "more_like_artist":
-            state.seed_artists = self._prepend_unique(state.seed_artists, artist_id, max_len=MAX_SEED_ARTISTS)
+            state.seed_artists = self._prepend_unique(
+                state.seed_artists, artist_id, max_len=MAX_SEED_ARTISTS
+            )
             state.liked_tracks.add(track_id)
             for f in ["energy", "valence", "danceability"]:
                 pull_feature(f, alpha=0.1)
@@ -189,18 +201,26 @@ class RadioEngine:
                 push_feature(f, beta=0.2)
 
         elif feedback == "vibe_energetic":
-            state.energy = self._clamp((state.energy if state.energy is not None else 0.5) + FEATURE_STEP)
+            state.energy = self._clamp(
+                (state.energy if state.energy is not None else 0.5) + FEATURE_STEP
+            )
             state.tempo = (state.tempo or 120.0) + TEMPO_STEP
 
         elif feedback == "vibe_chill":
-            state.energy = self._clamp((state.energy if state.energy is not None else 0.5) - FEATURE_STEP)
+            state.energy = self._clamp(
+                (state.energy if state.energy is not None else 0.5) - FEATURE_STEP
+            )
             state.tempo = max(60.0, (state.tempo or 100.0) - TEMPO_STEP)
 
         elif feedback == "vibe_happy":
-            state.valence = self._clamp((state.valence if state.valence is not None else 0.5) + FEATURE_STEP)
+            state.valence = self._clamp(
+                (state.valence if state.valence is not None else 0.5) + FEATURE_STEP
+            )
 
         elif feedback == "vibe_sad":
-            state.valence = self._clamp((state.valence if state.valence is not None else 0.5) - FEATURE_STEP)
+            state.valence = self._clamp(
+                (state.valence if state.valence is not None else 0.5) - FEATURE_STEP
+            )
 
     # ------------------------------------------------------------------
     # Seed picking (respects 5-seed limit)
@@ -213,9 +233,9 @@ class RadioEngine:
         Returns dict with 'seed_tracks', 'seed_artists'.
         """
         remaining = MAX_SEEDS
-        chosen_tracks = state.seed_tracks[:min(MAX_SEED_TRACKS, remaining)]
+        chosen_tracks = state.seed_tracks[: min(MAX_SEED_TRACKS, remaining)]
         remaining -= len(chosen_tracks)
-        chosen_artists = state.seed_artists[:min(MAX_SEED_ARTISTS, remaining)]
+        chosen_artists = state.seed_artists[: min(MAX_SEED_ARTISTS, remaining)]
         return {
             "seed_tracks": chosen_tracks,
             "seed_artists": chosen_artists,
@@ -312,9 +332,11 @@ class RadioEngine:
         try:
             if not sp_client or spotify_service.prefer_cache:
                 raise Exception("Force fallback.")
-            tracks = await self._expand_candidates(state, spotify_service, sp_client, limit, country=state.country)
+            tracks = await self._expand_candidates(
+                state, spotify_service, sp_client, limit, country=state.country
+            )
             # If we got here, successfully reset forbidden count
-            state.forbidden_count = 0 
+            state.forbidden_count = 0
         except Exception as e:
             is_forbidden = "403" in str(e) or "Forbidden" in str(e)
             if is_forbidden:
@@ -323,14 +345,15 @@ class RadioEngine:
                 if state.forbidden_count < 3:
                     # Reraise so route can handle it
                     raise e
-            
+
             # If count >= 3 or not forbidden, auto refresh from cache
             fallback = True
             tracks = self._fallback_from_cache(state, spotify_service, limit)
 
         # Filter disliked / already served
         filtered = [
-            t for t in tracks
+            t
+            for t in tracks
             if t.get("id") not in state.disliked_tracks
             and t.get("id") not in state.served_track_ids
             and t.get("artists", [{}])[0].get("id") not in state.disliked_artists
@@ -338,9 +361,12 @@ class RadioEngine:
 
         # If too few tracks after filtering (pool exhausted), allow reuse of served tracks
         if len(filtered) < (limit // 2):
-            print(f"⚠️ [RadioEngine] Recommendation pool exhausted ({len(filtered)} items left). Allowing reuse of served tracks.")
+            print(
+                f"⚠️ [RadioEngine] Recommendation pool exhausted ({len(filtered)} items left). Allowing reuse of served tracks."
+            )
             reuse_pool = [
-                t for t in tracks
+                t
+                for t in tracks
                 if t.get("id") not in state.disliked_tracks
                 and t.get("id") not in [f.get("id") for f in filtered]
                 and t.get("artists", [{}])[0].get("id") not in state.disliked_artists
@@ -360,7 +386,12 @@ class RadioEngine:
     # ------------------------------------------------------------------
 
     async def _expand_candidates(
-        self, state: RadioState, spotify_service, sp_client, limit: int, country: str = "IN"
+        self,
+        state: RadioState,
+        spotify_service,
+        sp_client,
+        limit: int,
+        country: str = "IN",
     ) -> List[Dict[str, Any]]:
         """
         Expands the candidate pool by grabbing top tracks for seed artists
@@ -381,7 +412,9 @@ class RadioEngine:
 
         # Expand to related artists (breadth-first)
         expanded_artists = set(target_artists)
-        for aid in list(target_artists)[:3]:  # Avoid expanding too many, just top 3 seeds
+        for aid in list(target_artists)[
+            :3
+        ]:  # Avoid expanding too many, just top 3 seeds
             try:
                 related = sp_client.artist_related_artists(aid)
                 if related and "artists" in related:
@@ -389,9 +422,9 @@ class RadioEngine:
                         if rel_a.get("id"):
                             expanded_artists.add(rel_a["id"])
             except Exception as e:
-                # Log but skip non-critical expansion errors
                 print(f"⚠️ [RadioEngine] Expansion failed for artist {aid}: {e}")
-                pass
+            finally:
+                await asyncio.sleep(0.5)
 
         # If completely empty, fallback
         if not expanded_artists:
@@ -405,35 +438,43 @@ class RadioEngine:
                 if top and "tracks" in top:
                     candidate_tracks.extend(top["tracks"])
             except Exception as e:
-                # Log but skip non-critical expansion errors
                 print(f"⚠️ [RadioEngine] Error fetching top tracks for {aid}: {e}")
-                pass
+            finally:
+                await asyncio.sleep(0.5)
 
         if not candidate_tracks:
             return self._fallback_from_cache(state, spotify_service, limit)
 
         # Filter out disliked tracks before generating features map to save time
-        candidate_tracks = [t for t in candidate_tracks if t.get("id") and t.get("id") not in state.disliked_tracks]
+        candidate_tracks = [
+            t
+            for t in candidate_tracks
+            if t.get("id") and t.get("id") not in state.disliked_tracks
+        ]
         unique_tids = list(set([t["id"] for t in candidate_tracks]))
 
         # Cache track metadata
         spotify_service.cache_tracks(candidate_tracks)
 
         # Fetch missing audio features concurrently via spotify_service
-        features_list = await spotify_service.fetch_audio_features(sp_client, unique_tids)
-        features_map = {tid: feat for tid, feat in zip(unique_tids, features_list) if feat}
+        features_list = await spotify_service.fetch_audio_features(
+            sp_client, unique_tids
+        )
+        features_map = {
+            tid: feat for tid, feat in zip(unique_tids, features_list) if feat
+        }
 
         # Score them exactly like the fallback does, but on our live candidates
         scored = self.score_tracks(candidate_tracks, state, features_map)
-        
+
         # Epsilon-greedy exploration vs exploitation
         # As per docs: "8. Exploration vs Exploitation"
-        EPSILON = 0.15 
-        
+        EPSILON = 0.15
+
         final_tracks = []
         ordered_candidates = []
         seen = set()
-        
+
         # Deduplicate while preserving order
         for _, track in scored:
             tid = track["id"]
@@ -443,6 +484,7 @@ class RadioEngine:
 
         # Build final queue
         import random
+
         while ordered_candidates and len(final_tracks) < limit * 2:
             if random.random() < EPSILON:
                 # Exploration: pick a random exploratory track
@@ -469,6 +511,7 @@ class RadioEngine:
         # Try to get audio features for scoring
         import sqlite3
         import json
+
         features_map: Dict[str, Any] = {}
         try:
             track_ids = [t.get("id") for t in cached if t.get("id")]
@@ -476,7 +519,7 @@ class RadioEngine:
                 for i in range(0, len(track_ids), 100):
                     chunk = track_ids[i : i + 100]
                     rows = conn.execute(
-                        f"SELECT track_id, features_json FROM audio_features WHERE track_id IN ({','.join(['?']*len(chunk))})",
+                        f"SELECT track_id, features_json FROM audio_features WHERE track_id IN ({','.join(['?'] * len(chunk))})",
                         chunk,
                     ).fetchall()
                     for tid, fj in rows:
@@ -490,7 +533,8 @@ class RadioEngine:
         # If fewer than limit, pad with random unserved cached tracks
         if len(top_tracks) < limit:
             remaining = [
-                t for t in cached
+                t
+                for t in cached
                 if t.get("id") not in state.served_track_ids
                 and t.get("id") not in state.disliked_tracks
                 and t not in top_tracks
@@ -524,7 +568,7 @@ class RadioEngine:
             target = getattr(state, attr)
             if target is not None and attr in feat:
                 diff = abs(feat[attr] - target)
-                score += (1.0 - diff)  # 0 diff → +1
+                score += 1.0 - diff  # 0 diff → +1
                 checks += 1
         if state.tempo is not None and "tempo" in feat:
             # Normalise tempo diff (scale 60-200 BPM → 0-1)
