@@ -17,7 +17,7 @@ def get_router():
         @router_instance.get("/api/v1/recent")
         async def get_recent_tracks(token: str, limit: int = 50):
             import spotipy
-            sp = spotipy.Spotify(auth=token)
+            sp = spotify_service.get_client(token)
 
             tracks = spotify_service.fetch_recent_tracks(sp, limit=limit)
             if tracks:

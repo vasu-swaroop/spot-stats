@@ -29,7 +29,7 @@ def get_router():
             # Try live API first
             try:
                 import spotipy
-                sp = spotipy.Spotify(auth=token)
+                sp = spotify_service.get_client(token)
                 recent = sp.current_user_recently_played(limit=50)
                 if recent and 'items' in recent:
                     all_raw_tracks.extend(recent['items'])

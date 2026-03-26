@@ -30,7 +30,7 @@ def get_router():
         @router_instance.get("/api/v1/vibe/current", response_model=VibeProfile)
         async def get_current_vibe(token: str, time_range: str = "recent", refresh: bool = False):
             import spotipy
-            sp = spotipy.Spotify(auth=token)
+            sp = spotify_service.get_client(token)
             try:
                 all_tracks = []
 

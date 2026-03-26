@@ -40,7 +40,7 @@ def get_router():
             # Try cached/live data
             try:
                 import spotipy
-                sp = spotipy.Spotify(auth=token)
+                sp = spotify_service.get_client(token)
                 recent_items = spotify_service.fetch_recent_tracks(sp, limit=50)
                 if recent_items:
                     all_raw_tracks.extend(recent_items)
@@ -89,7 +89,7 @@ def get_router():
             # Try cached/live data
             try:
                 import spotipy
-                sp = spotipy.Spotify(auth=token)
+                sp = spotify_service.get_client(token)
                 recent_items = spotify_service.fetch_recent_tracks(sp, limit=50)
                 if recent_items:
                     all_raw_tracks.extend(recent_items)
@@ -130,7 +130,7 @@ def get_router():
             # Try cached/live data
             try:
                 import spotipy
-                sp = spotipy.Spotify(auth=token)
+                sp = spotify_service.get_client(token)
                 recent_items = spotify_service.fetch_recent_tracks(sp, limit=50)
                 if recent_items:
                     all_raw_tracks.extend(recent_items)
@@ -168,7 +168,7 @@ def get_router():
             # Try cached/live data
             try:
                 import spotipy
-                sp = spotipy.Spotify(auth=token)
+                sp = spotify_service.get_client(token)
                 recent_items = spotify_service.fetch_recent_tracks(sp, limit=50)
                 if recent_items:
                     all_raw_tracks.extend(recent_items)

@@ -19,7 +19,7 @@ def get_router():
         @router_instance.get("/api/v1/top/{type}")
         async def get_top_data(type: str, token: str, time_range: str = "medium_term", limit: int = 50):
             import spotipy
-            sp = spotipy.Spotify(auth=token)
+            sp = spotify_service.get_client(token)
 
             if type == "tracks":
                 data = spotify_service.fetch_top_tracks(sp, limit=limit, time_range=time_range)
