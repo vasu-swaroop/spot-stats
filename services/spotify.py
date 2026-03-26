@@ -15,6 +15,8 @@ class SpotifyService:
         self.db_path = db_path
         self._historical_cache = None
         self._user_cache = {}  # token -> user_id
+        self._queue_cache = {}  # token -> {"data": ..., "timestamp": float}
+        self._playback_cache = {} # token -> {"data": ..., "timestamp": float}
         self.prefer_cache = os.getenv("PREFER_CACHE", "true").lower() == "true"
         self._init_db()
 
@@ -71,6 +73,36 @@ class SpotifyService:
                     offline BOOLEAN
                 )
             """)
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS radio_sessions (
+                    session_id TEXT PRIMARY KEY,
+                    state_json TEXT,
+                    timestamp DATETIME DEFAULT CURRENT_TIMESTAMP
+                )
+            """)
+            conn.commit()
+
+    def save_radio_session(self, session_id: str, state: Dict[str, Any]):
+        """Persist a radio session state to SQLite."""
+        with sqlite3.connect(self.db_path) as conn:
+            conn.execute(
+                "INSERT OR REPLACE INTO radio_sessions (session_id, state_json, timestamp) VALUES (?, ?, CURRENT_TIMESTAMP)",
+                (session_id, json.dumps(state))
+            )
+            conn.commit()
+
+    def get_radio_session(self, session_id: str) -> Optional[Dict[str, Any]]:
+        """Retrieve a persisted radio session state."""
+        with sqlite3.connect(self.db_path) as conn:
+            row = conn.execute("SELECT state_json FROM radio_sessions WHERE session_id = ?", (session_id,)).fetchone()
+            if row:
+                return json.loads(row[0])
+        return None
+
+    def delete_radio_session(self, session_id: str):
+        """Purge a radio session from both RAM and SQL via service layer."""
+        with sqlite3.connect(self.db_path) as conn:
+            conn.execute("DELETE FROM radio_sessions WHERE session_id = ?", (session_id,))
             conn.commit()
 
     def cache_tracks(self, tracks: List[Dict[str, Any]]):
@@ -119,11 +151,58 @@ class SpotifyService:
             client_id=client_id,
             client_secret=client_secret,
             redirect_uri=redirect_uri,
-            scope=self.scope
+            scope=self.scope,
+            # No open_browser for automated system
+            open_browser=False
         )
 
-    def get_client(self, token_info: Dict[str, Any]):
-        return spotipy.Spotify(auth=token_info['access_token'])
+    def get_validated_token(self, token: str) -> (str, bool):
+        """
+        Takes an access token, checks if it is expired, and refreshes it if needed.
+        Returns (new_access_token, was_refreshed).
+        Implements 3 retries for refresh operation specifically if requested by user.
+        """
+        import time
+        auth_manager = self.get_auth_manager()
+        
+        # 1. Simple check: is THIS specific token expired?
+        # spotipy check is via token_info dict
+        # We try to find it in cache
+        token_info = auth_manager.get_cached_token()
+        
+        # If the input token is current, use it.
+        if token_info and token_info['access_token'] == token:
+            if not auth_manager.is_token_expired(token_info):
+                return token, False
+        
+        # 2. Else, try refreshing from cache.
+        # We retry 3 times in case of transient network/api issues during refresh
+        for attempt in range(3):
+            try:
+                # get_cached_token with refresh_access_token=True is the standard way
+                refreshed_info = auth_manager.validate_token(token_info)
+                if refreshed_info:
+                    return refreshed_info['access_token'], True
+                
+                # If no cache or validate failed, try explicit refresh if we have info
+                if token_info and 'refresh_token' in token_info:
+                    refreshed_info = auth_manager.refresh_access_token(token_info['refresh_token'])
+                    if refreshed_info:
+                        return refreshed_info['access_token'], True
+            except Exception as e:
+                print(f"[SpotifyService] Token refresh attempt {attempt+1} failed: {e}")
+                if attempt < 2:
+                    time.sleep(1)
+                else:
+                    raise e
+                    
+        return token, False # Fallback to original, likely will fail with 401
+
+    def get_client(self, token: str):
+        """Creates a spotipy client directly with the given token."""
+        sp = spotipy.Spotify(auth=token)
+        sp.auth = token # Attach token for caching/invalidation logic
+        return sp
 
     def _get_cached_list(self, cache_key: str, ttl_minutes: int = 10) -> Optional[List[Dict[str, Any]]]:
         """Retrieves a cached list if it exists and is within TTL."""
@@ -628,6 +707,9 @@ class SpotifyService:
         """
         try:
             sp.add_to_queue(track_uri)
+            token = getattr(sp, 'auth', getattr(sp, '_auth', None))
+            if token:
+                self.invalidate_player_cache(token)
             return True
         except Exception as e:
             print(f"[SpotifyService] Error adding to queue: {e}")
@@ -658,16 +740,47 @@ class SpotifyService:
 
     def get_current_playback(self, sp: spotipy.Spotify) -> Optional[Dict[str, Any]]:
         """Fetch the current playback state, including currently playing track and progress."""
-        try:
+        import time
+        token = getattr(sp, 'auth', getattr(sp, '_auth', None))
+        if not token:
+            # Fallback if no token found on client
             return sp.current_playback()
+
+        now = time.time()
+        
+        # Cache for 5 seconds (playback progress changes fast, but status doesn't need <5s resolution)
+        if token in self._playback_cache:
+            entry = self._playback_cache[token]
+            if now - entry["timestamp"] < 5:
+                return entry["data"]
+
+        try:
+            data = sp.current_playback()
+            self._playback_cache[token] = {"data": data, "timestamp": now}
+            return data
         except Exception as e:
             print(f"[SpotifyService] Error fetching current playback: {e}")
             return None
 
     def get_player_queue(self, sp: spotipy.Spotify) -> Optional[Dict[str, Any]]:
         """Fetch the user's upcoming player queue."""
-        try:
+        import time
+        token = getattr(sp, 'auth', getattr(sp, '_auth', None))
+        if not token:
             return sp.queue()
+            
+        now = time.time()
+        
+        # Cache for 10 seconds
+        if token in self._queue_cache:
+            entry = self._queue_cache[token]
+            if now - entry["timestamp"] < 10:
+                return entry["data"]
+
+        try:
+            data = sp.queue()
+            self._queue_cache[token] = {"data": data, "timestamp": now}
+            return data
         except Exception as e:
             print(f"[SpotifyService] Error fetching player queue: {e}")
             return None
@@ -685,8 +798,30 @@ class SpotifyService:
         try:
             # Spotify start_playback allows up to 100 URIs
             sp.start_playback(uris=uris[:100], position_ms=position_ms)
+            print(f"[SpotifyService] Replaced context with {len(uris)} items.")
+            # Invalidate cache so next fetch gets fresh data
+            token = getattr(sp, 'auth', getattr(sp, '_auth', None))
+            if token:
+                self.invalidate_player_cache(token)
             return True
         except Exception as e:
             print(f"[SpotifyService] Error replacing player context: {e}")
+            return False
+
+    def invalidate_player_cache(self, token: str):
+        """Manually clear queue and playback caches for a token."""
+        self._queue_cache.pop(token, None)
+        self._playback_cache.pop(token, None)
+
+    def skip_player_track(self, sp: spotipy.Spotify) -> bool:
+        """Skip the currently playing track in Spotify."""
+        try:
+            sp.next_track()
+            token = getattr(sp, 'auth', getattr(sp, '_auth', None))
+            if token:
+                self.invalidate_player_cache(token)
+            return True
+        except Exception as e:
+            print(f"[SpotifyService] Error skipping track: {e}")
             return False
 

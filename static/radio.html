@@ -28,8 +28,9 @@
       --shadow:    0 8px 32px rgba(0,0,0,0.5);
       --glow-g:    0 0 20px rgba(29,185,84,0.25);
       --glow-p:    0 0 20px rgba(124,58,237,0.25);
+      --ambient:   transparent;
     }
-    html, body { height: 100%; font-family: 'Inter', sans-serif; background: var(--bg); color: var(--text); }
+    html, body { height: 100%; font-family: 'Inter', sans-serif; background: var(--bg); color: var(--text); z-index: 1; }
     a { color: inherit; text-decoration: none; }
 
     /* ── Layout ── */
@@ -111,26 +112,71 @@
     .now-playing-placeholder .icon { font-size: 48px; opacity: .4; }
     .now-playing-placeholder p { font-size: 14px; }
 
-    /* ── Feedback bar ── */
-    .feedback-bar { display: flex; flex-wrap: wrap; gap: 10px; }
-    .fb-btn {
-      display: flex; align-items: center; gap: 7px;
-      padding: 10px 18px; border-radius: 24px; border: 1px solid var(--border);
-      background: var(--surface2); color: var(--text);
-      font-family: inherit; font-size: 13px; font-weight: 500;
-      cursor: pointer; transition: all .2s; white-space: nowrap;
+    /* ── Mode toggle ── */
+    .mode-toggle {
+      display: flex; background: var(--surface2); border: 1px solid var(--border);
+      border-radius: 30px; padding: 4px; gap: 4px; width: fit-content;
     }
-    .fb-btn:hover { border-color: var(--accent); background: rgba(29,185,84,0.1); transform: translateY(-1px); }
-    .fb-btn--active { background: rgba(29,185,84,0.2) !important; border-color: var(--accent) !important; box-shadow: var(--glow-g); transform: scale(0.97); }
-    .fb-btn--danger:hover  { border-color: var(--danger); background: rgba(239,68,68,0.1); }
-    .fb-btn--purple:hover  { border-color: var(--accent2); background: rgba(124,58,237,0.1); }
-    .fb-btn--cyan:hover    { border-color: var(--accent3); background: rgba(6,182,212,0.1); }
-    .fb-btn--amber:hover   { border-color: var(--warn); background: rgba(245,158,11,0.1); }
+    .mode-btn {
+      display: flex; align-items: center; gap: 7px;
+      padding: 8px 18px; border-radius: 24px; border: none;
+      font-family: inherit; font-size: 13px; font-weight: 600;
+      cursor: pointer; transition: all .25s; color: var(--muted); background: transparent;
+    }
+    .mode-btn.active { background: var(--surface3); color: var(--text); box-shadow: 0 2px 8px rgba(0,0,0,0.3); }
+    .mode-btn.active.explore { color: var(--accent3); border: 1px solid rgba(6,182,212,0.3); background: rgba(6,182,212,0.08); }
+    .mode-btn.active.autopilot { color: var(--accent2); border: 1px solid rgba(124,58,237,0.3); background: rgba(124,58,237,0.1); }
+    .mode-status {
+      font-size: 12px; color: var(--muted); padding: 6px 4px 0;
+      display: flex; align-items: center; gap: 6px;
+    }
+    .mode-status .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent3); display: inline-block; }
+    .mode-status.autopilot .dot { background: var(--accent2); animation: pulse-dot 1.5s ease-in-out infinite; }
+    @keyframes pulse-dot { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.5;transform:scale(0.7)} }
+
+    /* ── Advanced controls ── */
+    .advanced-toggle {
+      display: flex; align-items: center; gap: 6px;
+      font-size: 11px; color: var(--muted); cursor: pointer;
+      border: none; background: none; padding: 4px 2px; margin-top: 4px;
+      font-family: inherit; transition: color .2s;
+    }
+    .advanced-toggle:hover { color: var(--text); }
+    .advanced-panel {
+      display: none; padding-top: 12px; margin-top: 12px;
+      border-top: 1px solid var(--border);
+      flex-wrap: wrap; gap: 8px;
+    }
+    .advanced-panel.open { display: flex; }
+    .ctrl-btn {
+      display: flex; align-items: center; gap: 7px;
+      padding: 8px 14px; border-radius: 20px;
+      font-family: inherit; font-size: 12px; font-weight: 600;
+      cursor: pointer; transition: all .2s;
+    }
+    .ctrl-btn--outline { background: transparent; border: 1px solid var(--border); color: var(--muted); }
+    .ctrl-btn--outline:hover { border-color: var(--accent3); color: var(--text); background: rgba(6,182,212,0.07); }
+    .ctrl-btn--active-sync { background: rgba(124,58,237,0.15); border-color: rgba(124,58,237,0.4); color: var(--accent2); }
+    .ctrl-btn--active-override { background: rgba(239,68,68,0.12); border-color: rgba(239,68,68,0.4); color: #f87171; }
+    .ctrl-btn.loading { opacity: .6; pointer-events: none; }
+    #btn-open-playlist {
+      display: none; align-items: center; gap: 7px;
+      padding: 8px 14px; border-radius: 20px;
+      background: var(--accent2); color: #fff;
+      font-family: inherit; font-size: 12px; font-weight: 600;
+      transition: opacity .2s;
+    }
+    #btn-open-playlist:hover { opacity: .85; }
 
     /* ── Queue per-track feedback ── */
     .qi-feedback-bar {
       display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px;
       padding-top: 10px; border-top: 1px dashed var(--border);
+    }
+    @keyframes buttonPop {
+      0% { transform: scale(1); }
+      40% { transform: scale(0.92); filter: brightness(1.2); }
+      100% { transform: scale(1); }
     }
     .qi-fb-btn {
       display: flex; align-items: center; justify-content: center;
@@ -139,7 +185,7 @@
       font-size: 14px; cursor: pointer; transition: all .2s;
     }
     .qi-fb-btn:hover { border-color: var(--accent); background: rgba(29,185,84,0.1); transform: translateY(-1px); }
-    .qi-fb-btn--active { background: rgba(29,185,84,0.2) !important; border-color: var(--accent) !important; box-shadow: var(--glow-g); transform: scale(0.97); }
+    .qi-fb-btn--active { background: rgba(29,185,84,0.2) !important; border-color: var(--accent) !important; box-shadow: var(--glow-g); animation: buttonPop 0.4s ease; }
     .qi-fb-btn.purple:hover  { border-color: var(--accent2); background: rgba(124,58,237,0.1); }
     .qi-fb-btn.danger:hover  { border-color: var(--danger); background: rgba(239,68,68,0.1); }
     .qi-fb-btn.cyan:hover    { border-color: var(--accent3); background: rgba(6,182,212,0.1); }
@@ -157,7 +203,7 @@
       font-size: 13px; font-weight: 500; cursor: pointer; transition: all .2s;
     }
     .np-fb-btn:hover { border-color: var(--accent); background: rgba(29,185,84,0.1); transform: translateY(-1px); }
-    .np-fb-btn--active { background: rgba(29,185,84,0.2) !important; border-color: var(--accent) !important; box-shadow: var(--glow-g); }
+    .np-fb-btn--active { background: rgba(29,185,84,0.2) !important; border-color: var(--accent) !important; box-shadow: var(--glow-g); animation: buttonPop 0.4s ease; }
     .np-fb-btn.purple:hover  { border-color: var(--accent2); background: rgba(124,58,237,0.1); }
     .np-fb-btn.danger:hover  { border-color: var(--danger); background: rgba(239,68,68,0.1); }
     .np-fb-btn.cyan:hover    { border-color: var(--accent3); background: rgba(6,182,212,0.1); }
@@ -211,9 +257,16 @@
     .qi-btn { padding: 4px 10px; border-radius: 12px; font-size: 11px; font-weight: 600; cursor: pointer; transition: all .15s; border: none; }
     .qi-btn--q { background: rgba(29,185,84,0.15); color: var(--accent); }
     .qi-btn--q:hover { background: rgba(29,185,84,0.3); }
+    .qi-btn--preempt { background: rgba(124,58,237,0.15); color: var(--accent2); }
+    .qi-btn--preempt:hover { background: rgba(124,58,237,0.3); }
     .qi-btn--sp { background: transparent; color: var(--muted); border: 1px solid var(--border); }
     .qi-btn--sp:hover { border-color: var(--accent); color: var(--accent); }
     .queue-empty { text-align: center; padding: 24px; color: var(--muted); font-size: 13px; }
+    .new-pill {
+      font-size: 9px; font-weight: 700; letter-spacing: .6px; text-transform: uppercase;
+      background: rgba(29,185,84,0.15); color: var(--accent); border-radius: 6px;
+      padding: 2px 5px; margin-left: 4px; flex-shrink: 0;
+    }
 
     /* ── Sidebar stats ── */
     .stat-row { display: flex; justify-content: space-between; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
@@ -221,7 +274,7 @@
     .stat-val { font-weight: 600; color: var(--accent); }
     .bar-label { font-size: 11px; color: var(--muted); margin-bottom: 5px; display: flex; justify-content: space-between; }
     .bar-track { background: var(--surface3); border-radius: 4px; height: 6px; margin-bottom: 10px; overflow: hidden; }
-    .bar-fill { height: 100%; border-radius: 4px; background: linear-gradient(90deg, var(--accent), var(--accent3)); transition: width .5s ease; width: 0%; }
+    .bar-fill { height: 100%; border-radius: 4px; background: linear-gradient(90deg, var(--accent), var(--accent3)); transition: width .6s cubic-bezier(0.25, 1, 0.5, 1); width: 0%; }
 
     /* ── Seed Modal ── */
     .modal-overlay {
@@ -309,6 +362,9 @@
 </head>
 <body>
 
+<!-- Ambient background -->
+<div id="ambient-bg" style="position: fixed; inset: 0; z-index: -1; background: radial-gradient(circle at 50% 0%, var(--ambient) 0%, var(--bg) 70%, var(--bg) 100%); transition: background 1.5s ease, opacity 1.5s ease; opacity: 0.8; pointer-events: none;"></div>
+
 <!-- Loading overlay -->
 <div class="loading-overlay" id="loading-overlay">
   <div class="spinner"></div>
@@ -393,32 +449,62 @@
       </div>
     </section>
 
+    <!-- Mode Toggle -->
+    <section class="card" style="padding: 18px 20px;">
+      <div class="card-title">Radio Mode</div>
+      <div class="mode-toggle">
+        <button class="mode-btn explore active" id="btn-mode-explore">
+          🔍 Explore
+        </button>
+        <button class="mode-btn autopilot" id="btn-mode-autopilot">
+          🚀 Autopilot
+        </button>
+      </div>
+      <div class="mode-status" id="mode-status">
+        <span class="dot"></span>
+        <span id="mode-status-text">Feedback refreshes suggestions only. Queue tracks manually with ⊕ Queue.</span>
+      </div>
 
-    <!-- Spotify controls -->
-    <section class="card">
-      <div class="card-title">Spotify Controls</div>
-      <div class="control-bar">
-        <button class="ctrl-btn ctrl-btn--outline" id="btn-auto-queue-toggle">🤖 Auto-Queue: ON</button>
-        <button class="ctrl-btn ctrl-btn--outline" id="btn-live-override-toggle" title="Instantly replace the Spotify player queue with Radio queue">🚀 Live Override: OFF</button>
-        <button class="ctrl-btn ctrl-btn--outline" id="btn-auto-sync-toggle" title="Continuously map queue to a Spotify playlist">🔄 Auto-Sync: OFF</button>
-        <button class="ctrl-btn ctrl-btn--outline" id="btn-add-queue">⊕ Add Current</button>
-        <button class="ctrl-btn ctrl-btn--outline" id="btn-queue-all">⊕ Queue All</button>
-        <button class="ctrl-btn ctrl-btn--outline" id="btn-sync-playlist">🔄 Sync Once</button>
+      <!-- Advanced controls collapsed -->
+      <button class="advanced-toggle" id="advanced-toggle" onclick="toggleAdvanced()">
+        <span id="advanced-toggle-icon">▸</span> Advanced Spotify Controls
+      </button>
+      <div class="advanced-panel" id="advanced-panel">
+        <button class="ctrl-btn ctrl-btn--outline" id="btn-live-override-toggle" title="Dynamically replace entire Spotify queue to mirror Radio">🚀 Live Override: OFF</button>
+        <button class="ctrl-btn ctrl-btn--outline" id="btn-auto-sync-toggle" title="Continuously sync queue to a managed playlist">🔄 Auto-Sync: OFF</button>
+        <button class="ctrl-btn ctrl-btn--outline" id="btn-queue-all">⊕ Queue All Suggestions</button>
+        <button class="ctrl-btn ctrl-btn--outline" id="btn-sync-playlist">🔄 Sync to Playlist</button>
         <a class="ctrl-btn" id="btn-open-playlist" href="#" target="_blank">🎵 Open Playlist</a>
       </div>
-      <p style="margin-top:10px; font-size:11px; color:var(--muted);">
-        <strong>Auto-Queue</strong> instantly plays tracks by injecting them into your live Spotify player queue.<br>
-        <strong>Live Override</strong> dynamically replaces the entire upcoming Spotify queue exactly mirroring the Radio exactly in real-time.<br>
-        <strong>Auto-Sync</strong> continuously updates a private <strong>🎙 SpotStats Radio</strong> playlist in your library with the latest recommendations so you can control it directly from Spotify.
-      </p>
     </section>
 
-    <!-- Queue -->
+    <!-- Suggested Queue -->
     <section class="card">
-      <div class="card-title">Upcoming Tracks</div>
+      <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:14px;">
+        <div class="card-title" style="margin-bottom:0;">Suggested Tracks</div>
+        <span id="queue-mode-hint" style="font-size:11px; color:var(--muted);">🔍 Shape & queue manually below</span>
+      </div>
       <ul class="queue-list" id="queue-list">
         <li class="queue-empty">Start the radio to see recommendations</li>
       </ul>
+    </section>
+
+    <!-- Latest Spotify Queue -->
+    <section class="card" id="latest-queue-card">
+      <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:0; cursor: pointer; padding: 4px 0;" onclick="toggleSpotifyQueue()">
+        <div style="display:flex; align-items:center; gap:8px;">
+          <span id="spotify-queue-toggle-icon" style="color:var(--muted); font-size:12px; transition: transform 0.2s;">▸</span>
+          <div class="card-title" style="margin-bottom:0; color: var(--accent);">Latest Spotify Queue</div>
+        </div>
+        <button id="refresh-spotify-queue" style="background:none; border:none; cursor:pointer; color:var(--muted); font-size:12px; display:flex; align-items:center; gap:4px; opacity: 0; pointer-events: none; transition: opacity 0.2s;" onclick="event.stopPropagation();">
+          <span>🔄 Sync</span>
+        </button>
+      </div>
+      <div id="spotify-queue-content" style="display: none; margin-top: 14px;">
+        <ul class="queue-list" id="spotify-queue-list">
+          <li class="queue-empty">Fetching your current Spotify queue...</li>
+        </ul>
+      </div>
     </section>
 
   </main>

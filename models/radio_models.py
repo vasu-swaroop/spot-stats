@@ -64,6 +64,8 @@ class RadioSessionResponse(BaseModel):
     queue: List[RadioTrack]
     state: RadioStateSummary
     fallback_mode: bool = False
+    spotify_queue_size: Optional[int] = None
+    new_token: Optional[str] = None
 
 
 class RadioQueueResponse(BaseModel):
@@ -71,3 +73,10 @@ class RadioQueueResponse(BaseModel):
     queue: List[RadioTrack]
     queue_size: int
     fallback_mode: bool = False
+    spotify_queue_size: Optional[int] = None
+    new_token: Optional[str] = None
+
+
+class QueueRequest(BaseModel):
+    track_id: str
+    preempt: bool = False
